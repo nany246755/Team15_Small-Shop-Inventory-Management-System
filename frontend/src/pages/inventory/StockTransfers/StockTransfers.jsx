@@ -18,11 +18,7 @@ import { useAuth } from "../../../hooks/useAuth.js";
 import NewTransferForm from "./NewTransferForm.jsx";
 import TransferActions from "./TransferActions.jsx";
 import { createTransferApi } from "./transferApi.js";
-
-const API_BASE = (
-  import.meta.env.VITE_INVENTORY_API_BASE_URL ||
-  "http://localhost:4002"
-).replace(/\/$/, "");
+import { inventoryFetch } from "../../../services/inventoryFetch.js";
 
 const palette = {
   midnight: "#14213D",
@@ -127,9 +123,9 @@ export default function StockTransfers() {
       setError("");
 
       try {
-        const response = await fetch(
-          `${API_BASE}/api/inventory/stock-transfers`,
-          { signal: controller.signal }
+        const response = await inventoryFetch(
+          "/stock-transfers",
+          { signal: controller.signal, getAccessToken }
         );
 
         if (!response.ok) {
@@ -161,7 +157,7 @@ export default function StockTransfers() {
     loadTransfers();
 
     return () => controller.abort();
-  }, [reload]);
+  }, [reload, getAccessToken]);
 
   const transfers = data.transfers.filter((transfer) => {
     const term = search.trim().toLowerCase();

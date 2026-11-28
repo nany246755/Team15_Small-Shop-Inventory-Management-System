@@ -3,6 +3,8 @@ import {
   createStockCountWorkflow,
   reviewStockCountWorkflow,
 } from "../services/stock-count-workflow.service.js";
+import { validateAuditBranchCode } from "../services/stock-count-audit.service.js";
+import { findCountableProducts } from "../repositories/stock-count-workflow.repository.js";
 
 function requireAuthentication(req, res) {
   // Only trusted Cognito middleware may set req.auth.
@@ -28,6 +30,18 @@ function handleError(error, res, next) {
   }
 
   return next(error);
+}
+
+export async function getStockCountProducts(req, res, next) {
+  if (!requireAuthentication(req, res)) return;
+
+  try {
+    const branchCode = validateAuditBranchCode(req.params.branchCode);
+    const products = await findCountableProducts(branchCode);
+    return res.json({ products });
+  } catch (error) {
+    return handleError(error, res, next);
+  }
 }
 
 export async function postStockCount(req, res, next) {

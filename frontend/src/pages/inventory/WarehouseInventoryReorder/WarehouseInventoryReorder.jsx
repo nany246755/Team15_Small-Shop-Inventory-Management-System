@@ -1,12 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Warehouse, Package, AlertTriangle, PackageX, Search, ChevronDown, ChevronRight, X, TrendingUp, Truck, Clock, Info, } from "lucide-react";
 import "./inventory-theme.css";
-
-// The Floci API Gateway URL can be overridden in frontend/.env.local.
-const INVENTORY_API_BASE_URL = (
-  import.meta.env.VITE_INVENTORY_API_BASE_URL ||
-  "http://localhost:4566/restapis/dfbb8af754/dev/_user_request_"
-).replace(/\/$/, "");
+import { useAuth } from "../../../hooks/useAuth.js";
+import { inventoryFetch } from "../../../services/inventoryFetch.js";
 
 function getAvailable(product) {
   return product.onHand - product.reserved;
@@ -132,6 +128,7 @@ function ProductDetails({ product, onClose }) {
 }
 
 export default function WarehouseInventoryReorder() {
+const { getAccessToken } = useAuth();
 
 const [products, setProducts] = useState([]);
 const [loading, setLoading] = useState(true);
@@ -150,9 +147,9 @@ useEffect(() => {
       setLoading(true);
       setError(null);
 
-      const response = await fetch(
-        `${INVENTORY_API_BASE_URL}/api/inventory/locations/CENTRAL_WAREHOUSE/stock`,
-        { signal: controller.signal }
+      const response = await inventoryFetch(
+        "/locations/CENTRAL_WAREHOUSE/stock",
+        { signal: controller.signal, getAccessToken }
       );
 
       if (!response.ok) {
@@ -181,7 +178,7 @@ useEffect(() => {
   loadWarehouseStock();
 
   return () => controller.abort();
-}, []);
+}, [getAccessToken]);
  
   
 useEffect(() => {
@@ -194,9 +191,9 @@ useEffect(() => {
     setReplenishmentError(null);
 
     try {
-      const response = await fetch(
-        `${INVENTORY_API_BASE_URL}/api/inventory/replenishment?locationCode=CENTRAL_WAREHOUSE`,
-        { signal: controller.signal }
+      const response = await inventoryFetch(
+        "/replenishment?locationCode=CENTRAL_WAREHOUSE",
+        { signal: controller.signal, getAccessToken }
       );
 
       if (!response.ok) {
@@ -228,7 +225,7 @@ useEffect(() => {
   loadReplenishment();
 
   return () => controller.abort();
-}, [activeTab]);
+}, [activeTab, getAccessToken]);
 
 
   const [search, setSearch] = useState("");
