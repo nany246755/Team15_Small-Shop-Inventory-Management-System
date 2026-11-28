@@ -16,6 +16,19 @@ function shop(query) {
 
 export const parseMonthQuery = (query) => ({ month: month(query.month, 'month'), shopId: shop(query) });
 
+// Owner dashboard: today (6 slices of 4 hours), the last 7 days, or the last 30 days (6 slices of 5 days).
+export const DASHBOARD_PERIODS = {
+  today: { days: 1, step: '4 hours', count: 6 },
+  week: { days: 7, step: '1 day', count: 7 },
+  month: { days: 30, step: '5 days', count: 6 },
+};
+
+export function parseDashboardQuery(query) {
+  const period = text(query.period, 'period') ?? 'week';
+  if (!Object.hasOwn(DASHBOARD_PERIODS, period)) throw invalid('period must be today, week or month.');
+  return { period, shopId: shop(query) };
+}
+
 export function parseTrendsQuery(query) {
   const count = text(query.count, 'count') ?? '6';
   if (!/^\d{1,2}$/.test(count) || Number(count) < 1 || Number(count) > 24) throw invalid('count must be between 1 and 24.');

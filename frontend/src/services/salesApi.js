@@ -59,5 +59,7 @@ export function createSalesApi(api) {
     getTrends: async ({ endMonth, shopId, count = 6 }) =>
       (await api.get('/sales/reports/trends', { endMonth, shopId, count })).months,
     exportCsv: async ({ month, shopId }) => withoutBom(await api.getText('/sales/reports/export', { month, shopId })),
+    // Real figures for the Owner dashboard: period is today, week or month.
+    getOwnerDashboard: ({ period, shopId }) => api.get('/sales/reports/dashboard', { period, shopId }),
   };
 }

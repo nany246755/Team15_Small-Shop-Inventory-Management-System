@@ -76,3 +76,69 @@ export async function sumByMonth(client, { endMonth, count, timezone, shopId }) 
   );
   return rows;
 }
+
+// ---- Owner dashboard ----
+
+// From the start of the first day to the end of today, in the shops' timezone.
+export async function findDayBounds(client, { days, timezone, now }) {
+  const { rows } = await client.query(
+    `SELECT (date_trunc('day', $3::timestamptz AT TIME ZONE $2) - make_interval(days => $1::int - 1)) AT TIME ZONE $2 AS "from",
+            (date_trunc('day', $3::timestamptz AT TIME ZONE $2) + INTERVAL '1 day') AT TIME ZONE $2 AS "to"`,
+    [days, timezone, now],
+  );
+  return rows[0];
+}
+
+// Net sales (sales minus processed returns) in equal slices of time, starting at "from".
+export async function sumBySlice(client, { from, to, shopId, timezone, step, count }) {
+  const { rows } = await client.query(
+    `WITH slices AS (
+       SELECT n, ($1::timestamptz AT TIME ZONE $4) + n * $5::interval AS start FROM generate_series(0, $6::int - 1) AS n
+     )
+     SELECT s.start AT TIME ZONE $4 AS "from",
+            ROUND(COALESCE(SUM(CASE WHEN l.sold THEN l.amount ELSE -l.amount END), 0), 2)::text AS "netSales"
+       FROM slices s
+       LEFT JOIN (${LINES}) l ON l.at >= s.start AT TIME ZONE $4 AND l.at < (s.start + $5::interval) AT TIME ZONE $4
+      GROUP BY s.n, s.start ORDER BY s.n`,
+    [from, to, shopId, timezone, step, count],
+  );
+  return rows;
+}
+
+export async function countSalesByShop(client, { from, to }) {
+  const { rows } = await client.query(
+    `SELECT branch_id AS "shopId", COUNT(*)::int AS count FROM sales
+      WHERE status = 'COMPLETED' AND completed_at >= $1 AND completed_at < $2 GROUP BY branch_id`,
+    [from, to],
+  );
+  return rows;
+}
+
+// Products out of stock or at their reorder point, per shop. Same rule as the cashier dashboard alerts.
+export async function countLowStockByShop(client) {
+  const { rows } = await client.query(
+    `SELECT s.id AS "shopId", COUNT(*)::int AS count
+       FROM branches s CROSS JOIN products p
+       LEFT JOIN branch_stock_balances b ON b.branch_id = s.id AND b.product_id = p.id
+       LEFT JOIN inventory_policies pol ON pol.branch_id = s.id AND pol.product_id = p.id
+      WHERE s.location_type = 'SHOP' AND p.active
+        AND COALESCE(b.on_hand - b.reserved, 0) <= COALESCE(pol.reorder_point, p.reorder_point, 0)
+      GROUP BY s.id`,
+  );
+  return rows;
+}
+
+// The latest audited actions from every service (sales, returns, transfers, pricing). Never the metadata.
+export async function findActivity(client, { shopId, limit }) {
+  const { rows } = await client.query(
+    `SELECT a.id, a.operation, a.entity_type AS "entityType", a.created_at AS at,
+            u.display_name AS "actorName", b.name AS "shopName"
+       FROM audit_log a
+       LEFT JOIN app_users u ON u.id = a.actor_id
+       LEFT JOIN branches b ON b.id = a.branch_id
+      WHERE $1::uuid IS NULL OR a.branch_id = $1
+      ORDER BY a.created_at DESC, a.id LIMIT $2`,
+    [shopId, limit],
+  );
+  return rows;
+}

@@ -7,8 +7,8 @@ Results below are from 28 November 2026, on the code in this repository.
 
 I tested Sales at three levels:
 
-1. Backend tests: 128 automated tests that call the real Express app over HTTP, against a real PostgreSQL 16 database in Docker (`team15_test`, port 55432). The schema comes from the same migration files as Neon, so the SQL that runs in the tests is the SQL that runs in production. The test database is wiped before each run. Neon is never touched by the tests.
-2. Frontend tests: 50 automated tests for the page logic (basket, time labels, return steps, report charts, API client, login).
+1. Backend tests: 135 automated tests that call the real Express app over HTTP, against a real PostgreSQL 16 database in Docker (`team15_test`, port 55432). The schema comes from the same migration files as Neon, so the SQL that runs in the tests is the SQL that runs in production. The test database is wiped before each run. Neon is never touched by the tests.
+2. Frontend tests: 54 automated tests for the page logic (basket, time labels, return steps, report charts, Owner dashboard labels, API client, login).
 3. Integration and deployment tests: done by hand on Floci, through the real frontend, API Gateway, both Lambdas, EventBridge and Neon.
 
 Commands:
@@ -19,7 +19,7 @@ npm --prefix backend test
 npm --prefix frontend test
 ```
 
-## Backend results (128 passed, 0 failed)
+## Backend results (135 passed, 0 failed)
 
 | Test file | What it checks | Passed |
 |---|---|---|
@@ -29,6 +29,7 @@ npm --prefix frontend test
 | `returnDecisions.test.mjs` | Owner approval: good items go back on the shelf with a recalculated average cost, damaged and expired items go to `damaged_stock` and never back to sale; rejecting changes no stock; only the Owner can decide | 6 |
 | `salesHistory.test.mjs` | Cashiers see only their shop, the Owner sees all shops; search by receipt, reference, name and SKU; date filters (from included, to excluded); paging never repeats or skips a sale | 15 |
 | `reports.test.mjs` | Profit uses the price and cost saved at the moment of sale; costs with 4 decimals add up exactly; a return in a later month lowers that month, not the original one; months follow the Cairo timezone; the CSV cannot run spreadsheet formulas; only the Owner can open reports | 17 |
+| `ownerDashboard.test.mjs` | Owner dashboard: today counts only today in Cairo, after returns, never unfinished sales; 7 and 30 days include every shop; chart slices add up to the total; a shop filter changes totals and chart; low stock follows the reorder point; recent activity is newest first and never sends audit metadata; only the Owner can open it | 7 |
 | `productList.test.mjs` | Checkout product list: available stock = on hand minus live holds; exact barcode scan; each cashier sees their own shop only | 6 |
 | `salesDashboard.test.mjs` | Cashier dashboard numbers for today, recent sales, stock alerts and active holds; never sends cost or profit | 7 |
 | `salesPublisher.test.mjs` | EventBridge publisher: sends only Sales events and leaves Products events alone; never sends an event twice; when EventBridge is down the event waits and is retried; two publishers at once never take the same event | 6 |
@@ -39,7 +40,7 @@ npm --prefix frontend test
 
 Every error case returns a JSON body with a code, a message and a request ID, for example `400 VALIDATION_ERROR`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INSUFFICIENT_STOCK`, `409 PRICE_CHANGED`, `409 RESERVATION_EXPIRED`. The tests check both the status number and the code.
 
-## Frontend results (49 passed, 1 failed)
+## Frontend results (53 passed, 1 failed)
 
 | Test file | What it checks | Passed |
 |---|---|---|
@@ -49,6 +50,7 @@ Every error case returns a JSON body with a code, a message and a request ID, fo
 | `salesHistory.test.mjs` | Date presets across a month boundary, day grouping, return labels | 4 |
 | `returns.test.mjs` | Return form steps and what can still be returned | 3 |
 | `reports.test.mjs` | Period labels in Cairo time, chart scale and sorting | 2 |
+| `ownerDashboard.test.mjs` | Owner dashboard chart labels per period, activity wording and times, leading shop, the API call | 4 |
 | `transferApi.test.mjs`, `productPicture.test.mjs` | Transfer actions and product pictures (shared helpers) | 6 |
 | `authService.test.mjs` | Login, token refresh and role home pages | 11 of 12 |
 
@@ -80,4 +82,4 @@ These were done by hand with the full system running: frontend (Vite), API Gatew
 - Each laptop runs its own Floci, so each student has a separate Cognito pool and gateway. Only Neon is shared.
 - The first request after a few idle minutes takes about 2 to 3 seconds while Floci starts the Lambda container.
 - Load was tested only through the concurrency tests (up to 40 requests at once), not with a load-testing tool.
-- The Owner dashboard and settings pages still contain demo data. They belong to another service, not Sales.
+- Gross profit on the Owner dashboard and in Profit Reports shows a 100% margin on Neon today, because the saved product costs there are 0.00. The calculation is tested with real costs; the data needs real purchase costs from Inventory.
