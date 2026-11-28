@@ -85,17 +85,17 @@ export async function validateNewProductDetails(data) {
   };
 }
 
-export async function createProduct(data) {
+export async function createProduct(data, actorId) {
   const validation = await validateNewProductDetails(data);
   if (!validation.valid) {
     return { created: false, errors: validation.errors };
   }
 
-  const product = await insertProduct(validation.value);
+  const product = await insertProduct(validation.value, actorId);
   return { created: true, product };
 }
 
-export async function editProduct(id, data) {
+export async function editProduct(id, data, actorId) {
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     return { status: 400, errors: { body: "A product object is required." } };
   }
@@ -154,7 +154,7 @@ export async function editProduct(id, data) {
     }
   }
 
-  const updated = await updateProductDetails(id, changes);
+  const updated = await updateProductDetails(id, changes, actorId);
   if (!updated) {
     // The row may have disappeared or become priced in another request.
     const stillExists = await findProductById(id);
@@ -167,7 +167,7 @@ export async function editProduct(id, data) {
   return { status: 200, product: updated };
 }
 
-export async function changeProductActiveStatus(id, active) {
+export async function changeProductActiveStatus(id, active, actorId) {
   if (active) {
     const current = await findProductById(id);
     if (!current) return { status: 404, message: "Product not found." };
@@ -179,7 +179,7 @@ export async function changeProductActiveStatus(id, active) {
       };
     }
   }
-  const product = await setProductActive(id, active);
+  const product = await setProductActive(id, active, actorId);
   if (!product) return { status: 404, message: "Product not found." };
   return { status: 200, product };
 }
@@ -188,6 +188,6 @@ export async function getDeletionEligibility(id) {
   return findProductDeletionEligibility(id);
 }
 
-export async function permanentlyDeleteUnusedProduct(id) {
-  return deleteProductIfEligible(id);
+export async function permanentlyDeleteUnusedProduct(id, actorId) {
+  return deleteProductIfEligible(id, actorId);
 }

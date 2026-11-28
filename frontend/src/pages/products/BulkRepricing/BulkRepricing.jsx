@@ -148,6 +148,10 @@ export default function BulkRepricing() {
   async function generatePreview() {
     setApiError("");
     setFeedback("");
+    if (!selected.length) {
+      setApiError("Select at least one priced product from Step 1 before validating an adjustment.");
+      return;
+    }
     if (!authenticated) {
       setPreviewOpen(true);
       return;
@@ -166,10 +170,31 @@ export default function BulkRepricing() {
   }
 
   async function createDraft() {
-    if (!authenticated || !backendPreview?.can_submit || busy || reason.trim().length < 5) return;
+    if (busy) return;
+    if (!authenticated) {
+      setApiError("Sign in with Cognito to save a repricing draft.");
+      return;
+    }
+    if (!selected.length) {
+      setApiError("Select at least one priced product in Step 1 before creating a draft.");
+      return;
+    }
+    if (reason.trim().length < 5 || reason.trim().length > 500) {
+      setApiError("A repricing reason must contain between 5 and 500 characters.");
+      return;
+    }
     setBusy(true);
     setApiError("");
     try {
+      // The server checks current cost, receipt and margin policy again.
+      // Never save a stale calculation after other inventory/price changes.
+      const freshPreview = await api.preview(selection());
+      setBackendPreview(freshPreview);
+      setPreviewOpen(true);
+      if (!freshPreview.can_submit) {
+        setApiError("The backend rejected one or more products. Read the reason for each invalid row in Step 3; no draft was saved.");
+        return;
+      }
       const result = await api.createBatch({ ...selection(), reason: reason.trim() });
       setFeedback(`Draft ${result.batch.id.slice(0, 8)}… saved. Submit it from the batch list below.`);
       invalidatePreview();
@@ -251,10 +276,10 @@ export default function BulkRepricing() {
       <PricingPreviewNotice authenticated={authenticated} />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Batch pricing overview">
-        <PricingStat label="Active products" value={products.length} accent="border-l-brand-blue" />
-        <PricingStat label="Eligible for simulation" value={pricedCount} hint="Existing price is above zero" accent="border-l-brand-teal" />
-        <PricingStat label="Unpriced products" value={products.length - pricedCount} hint="Need stock receipt and cost" accent="border-l-brand-orange" />
-        <PricingStat label="Selected for draft" value={selected.length} accent="border-l-brand-purple" />
+        <PricingStat label="Active products" value={loading || error ? "—" : products.length} accent="border-l-brand-blue" />
+        <PricingStat label="Priced candidates" value={loading || error ? "—" : pricedCount} hint="Still subject to backend receipt and cost checks" accent="border-l-brand-teal" />
+        <PricingStat label="Unpriced products" value={loading || error ? "—" : products.length - pricedCount} hint="Need stock receipt and cost" accent="border-l-brand-orange" />
+        <PricingStat label="Selected for draft" value={loading || error ? "—" : selected.length} accent="border-l-brand-purple" />
       </section>
 
       {error && <LoadFailure message={error} />}
@@ -328,7 +353,7 @@ export default function BulkRepricing() {
                     <td className="px-5 py-4 text-slate-600">{product.category}</td>
                     <td className="px-5 py-4 text-right font-semibold tabular-nums">{cash(parseMoneyCents(product.selling_price))}</td>
                     <td className="px-5 py-4"><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${priced ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"}`}>
-                      {priced ? "Preview possible" : "Initial price pending"}
+                      {priced ? "Validation required" : "Initial price pending"}
                     </span></td>
                   </tr>
                 );
@@ -387,11 +412,14 @@ export default function BulkRepricing() {
             <label className="block text-sm font-semibold text-brand-navy">Reason for repricing
               <textarea className={`mt-1.5 ${fieldClass} min-h-32 resize-y`} maxLength={500} value={reason}
                 onChange={(event) => setReason(event.target.value)} placeholder="e.g. Supplier cost change, seasonal adjustment, or updated pricing strategy" />
+              <span className={`mt-1 block text-right text-xs font-normal ${reason.trim().length > 0 && reason.trim().length < 5 ? "text-amber-800" : "text-brand-muted"}`}>
+                {reason.length}/500 characters · minimum 5
+              </span>
             </label>
             <p className="text-xs leading-5 text-brand-muted">{authenticated
               ? "A submitted batch requires Owner approval. Only the Owner can apply the prices after approval."
               : "Reasons remain local and no draft can be saved until Cognito sign-in is connected."}</p>
-            <button type="button" onClick={generatePreview} disabled={!selected.length || busy}
+            <button type="button" onClick={generatePreview} disabled={busy}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-orange px-5 py-3 text-sm font-bold text-brand-navy shadow-sm transition enabled:hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40">
               <CheckSquare2 size={17} /> {busy ? "Validating..." : authenticated ? "Validate" : "Preview"} {selected.length || ""} selected price{selected.length === 1 ? "" : "s"}
             </button>
@@ -435,8 +463,8 @@ export default function BulkRepricing() {
                     <tr key={product.sku || index}>
                       <td className="px-5 py-4"><p className="font-bold text-brand-navy">{product.name}</p><p className="mt-1 font-mono text-xs text-brand-muted">{product.sku}</p></td>
                       <td className="px-5 py-4 text-right tabular-nums">{cash(currentCents)}</td>
-                      <td className="px-5 py-4 text-right font-bold tabular-nums text-brand-navy">{result.valid ? cash(result.proposedCents) : "—"}</td>
-                      <td className="px-5 py-4 text-right tabular-nums">{result.valid ? `${result.deltaCents > 0 ? "+" : ""}${cash(result.deltaCents)}` : "—"}</td>
+                      <td className="px-5 py-4 text-right font-bold tabular-nums text-brand-navy">{result.proposedCents !== null ? cash(result.proposedCents) : "—"}</td>
+                      <td className="px-5 py-4 text-right tabular-nums">{result.proposedCents !== null ? `${result.deltaCents > 0 ? "+" : ""}${cash(result.deltaCents)}` : "—"}</td>
                       <td className="px-5 py-4">{result.valid ? (
                         <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-800">
                           {authenticated ? `Margin ${margin}% · Min EGP ${minimumPrice}` : "Cost/rules pending"}
@@ -471,10 +499,11 @@ export default function BulkRepricing() {
             </p>
           )}
           <button type="button" onClick={createDraft}
-            disabled={!authenticated || busy || !backendPreview?.can_submit || !previewOpen || reason.trim().length < 5}
+            disabled={busy}
             className="mt-4 w-full rounded-xl bg-brand-orange px-4 py-3 text-sm font-extrabold text-brand-navy disabled:cursor-not-allowed disabled:opacity-50">
             {busy ? "Saving..." : "Create repricing DRAFT"}
           </button>
+          <p className="mt-2 text-xs leading-5 text-brand-muted">Click to run the latest server validation. A draft is saved only if all selected products pass; otherwise the validation reasons appear in Step 3.</p>
           {authenticated && backendPreview && !backendPreview.can_submit && (
             <p className="mt-2 text-xs font-semibold text-rose-700">Fix every invalid preview row before creating a batch.</p>
           )}

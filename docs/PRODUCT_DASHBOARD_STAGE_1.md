@@ -2,18 +2,19 @@
 
 This is a small, **product-only patch** for the current Team15_ShopInventory project. It preserves all existing Product Catalogue, Pricing, Bulk Repricing, and Safe Deletion functionality and **does not touch the Inventory or Sales Lambdas**. Do not install the earlier, full three-Lambda dashboard package at this stage.
 
-## Endpoint
+## Endpoints
 
-`GET /api/dashboard/products/summary`
+- `GET /api/dashboard/products/summary` requires the `PRODUCT_MANAGER` role.
+- `GET /api/dashboard/products/owner-approvals` requires the `OWNER` role.
 
-This is a **read-only**, Cognito-protected endpoint on the existing Products Lambda (`localhost:3001`). No database migrations are necessary beyond the project's already existing migrations `001`–`005`.
+Both endpoints are read-only. The Products Lambda (`localhost:3001`) verifies the Cognito access token and checks the active user's role in `app_users`. They use the existing database schema.
 
 | Response field | Business meaning | Scope |
 |---|---|---|
 | `catalogue.activeProducts` | Active products in Neon | Company-wide |
 | `catalogue.categories` | Distinct categories of active products | Company-wide |
 | `catalogue.unpricedProducts` | Active products with `selling_price = 0` | Company-wide |
-| `priceTasks` | Current actor's draft/submitted repricing proposals plus unpriced products | Manager's own proposals; Owners may see all |
+| `priceTasks` | The manager's draft and submitted repricing proposals, plus unpriced products | Manager's own proposals |
 | `approvalCount` | Submitted repricing batches pending Owner decision | **Owner response only** |
 | `approvals` | Recent submitted batches with reasons, counts, requester | **Owner response only** |
 
@@ -44,24 +45,25 @@ cd backend
 npm run dev:products
 ```
 
-Import `docs/postman/Team15_Products_Dashboard_Stage1.postman_collection.json`. Set `cognitoAccessToken` to a **valid Cognito ACCESS token** for a user with an active `app_users` row and `OWNER` or `PRODUCT_MANAGER` role. The POSTMAN URL is:
+Send a GET request with a valid Cognito access token in the `Authorization: Bearer <token>` header. Use an active `app_users` account with the corresponding role for each URL.
 
-`http://localhost:3001/api/dashboard/products/summary`
+- Product Manager: `http://localhost:3001/api/dashboard/products/summary`
+- Owner: `http://localhost:3001/api/dashboard/products/owner-approvals`
 
 Expected results:
 
-- **200** with real Neon product counts and the authorized role's pricing queue.
+- **200** with the dashboard data for the authorized role.
 - **401** without a valid access token.
-- **403** for a Cashier or unprovisioned account.
+- **403** for an account without the required active role.
 - **503** if Cognito setup, role lookup, or Neon database access is unavailable.
 
 An access token from Cognito is required even for read-only dashboard data. We do **not** add a temporary public bypass while the login teammate is working.
 
 ## Frontend stage boundary
 
-`frontend/src/services/productDashboardApi.js` provides `makeProductDashboardApi(getAccessToken).summary(signal)` for the later dashboard integration. It obtains a fresh access token through the existing pricing API helper. The single new Vite proxy routes it to the Products Lambda.
+`frontend/src/services/productDashboardApi.js` provides `summary(signal)` for the Product Manager dashboard and `ownerApprovals(signal)` for the Owner dashboard. Both obtain a fresh access token through the pricing API helper and use the Vite Products Lambda proxy.
 
-**The Owner and Product Manager JSX screens remain in their current sample-preview mode for now.** This is intentional: their sales, stock, and purchase widgets still depend on other teammates. Once Inventory and Sales provide their endpoints and Cognito login is ready, we will connect all sections and clearly distinguish live data from demo previews.
+The dashboard pages are restricted to their respective roles. The sales, stock, and purchasing widgets still display labeled sample data.
 
 ## Files included in this ZIP
 

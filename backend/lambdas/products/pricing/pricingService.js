@@ -358,6 +358,8 @@ export async function applyRepricingBatch(id, actor) {
     );
     await auditPricing(db, actor.id, "REPRICING_BATCH_APPLIED", "REPRICING_BATCH", id,
       { item_count: items.length });
+    await outboxPricing(db, "REPRICING_BATCH_APPLIED", id,
+      { batch_id: id, item_count: items.length, applied_by: actor.id });
     return getBatchWithItems(db, id);
   });
 }

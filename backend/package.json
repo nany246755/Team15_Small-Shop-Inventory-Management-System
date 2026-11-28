@@ -8,11 +8,11 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev:products": "node --watch lambdas/products/local.js",
-    "start:products": "node lambdas/products/local.js",
+    "dev:products": "node --env-file=.env --watch lambdas/products/local.js",
+    "start:products": "node --env-file=.env lambdas/products/local.js",
     "dev:sales": "node --env-file=.env --watch lambdas/sales/handler/local.js",
-    "dev:inventory": "npm --prefix lambdas/inventory run dev",
-    "start:inventory": "npm --prefix lambdas/inventory run start",
+    "dev:inventory": "node --env-file=.env --watch lambdas/inventory/server.js",
+    "start:inventory": "node --env-file=.env lambdas/inventory/server.js",
     "test": "node --test --test-concurrency=1 \"../tests/sales/backend/*.test.mjs\"",
     "testdb:start": "docker run --rm -d --name team15-test-db -e POSTGRES_PASSWORD=test -e POSTGRES_DB=team15_test -p 127.0.0.1:55432:5432 postgres:16-alpine",
     "testdb:stop": "docker stop team15-test-db",
@@ -20,6 +20,7 @@
     "fix-stock": "node scripts/fixStockTotals.js"
   },
   "dependencies": {
+    "@aws-sdk/client-eventbridge": "^3.1179.0",
     "aws-jwt-verify": "^5.2.1",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",

@@ -72,7 +72,7 @@ export async function getSingleProduct(req, res) {
 
 export async function createNewProduct(req, res) {
   try {
-    const result = await createProduct(req.body);
+    const result = await createProduct(req.body, res.locals.pricingActor.id);
     if (!result.created) {
       return res.status(400).json({
         message: "Product validation failed.",
@@ -91,7 +91,7 @@ export async function createNewProduct(req, res) {
 export async function updateExistingProduct(req, res) {
   if (!requireValidId(req, res)) return;
   try {
-    const result = await editProduct(req.params.id, req.body);
+    const result = await editProduct(req.params.id, req.body, res.locals.pricingActor.id);
     if (result.status !== 200) {
       return res.status(result.status).json({
         message: result.message ?? "Product validation failed.",
@@ -110,7 +110,7 @@ export async function updateExistingProduct(req, res) {
 async function updateActiveStatus(req, res, active) {
   if (!requireValidId(req, res)) return;
   try {
-    const result = await changeProductActiveStatus(req.params.id, active);
+    const result = await changeProductActiveStatus(req.params.id, active, res.locals.pricingActor.id);
     if (result.status !== 200) {
       return res.status(result.status).json({ message: result.message });
     }
@@ -150,7 +150,7 @@ export async function checkProductDeletionEligibility(req, res) {
 export async function deleteUnusedProduct(req, res) {
   if (!requireValidId(req, res)) return;
   try {
-    const result = await permanentlyDeleteUnusedProduct(req.params.id);
+    const result = await permanentlyDeleteUnusedProduct(req.params.id, res.locals.pricingActor.id);
     if (result.status === "not_found") {
       return res.status(404).json({ message: result.reason });
     }

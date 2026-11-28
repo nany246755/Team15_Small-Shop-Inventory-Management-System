@@ -3,8 +3,9 @@ import {
 } from "./dashboardDemoData.js";
 
 // Never use preview figures as a fallback after Cognito sign-in.
-// Stock, sales, and purchasing retain their separately labeled mock previews.
-export function deriveProductDashboardView({ authenticated, loading, data, error }) {
+// The authenticated Product Manager screen intentionally withholds inventory
+// and purchasing counts until protected cross-service reads are implemented.
+export function deriveProductDashboardView({ authenticated, owner, loading, data, error }) {
   if (!authenticated) {
     return {
       status: "preview", error: null,
@@ -18,23 +19,27 @@ export function deriveProductDashboardView({ authenticated, loading, data, error
     status, error: message, catalogue: null, priceTasks: [], approvals: [], approvalCount: null
   });
   if (error) return unavailable(error);
-  if (loading || !data) return unavailable(null, "loading");
-  if (data.source !== "neon" || !data.catalogue ||
+  if (loading) return unavailable(null, "loading");
+  if (data?.source !== "neon") {
+    return unavailable("The Products Lambda returned an unexpected response.");
+  }
+  if (owner) {
+    if (!Array.isArray(data.approvals) || !Number.isInteger(data.approvalCount) || data.approvalCount < 0) {
+      return unavailable("The pricing approvals response is invalid.");
+    }
+    return {
+      status: "live", error: null, catalogue: null, priceTasks: [],
+      approvals: data.approvals, approvalCount: data.approvalCount
+    };
+  }
+  if (!data.catalogue ||
       ![data.catalogue.activeProducts, data.catalogue.categories, data.catalogue.unpricedProducts]
         .every((value) => Number.isInteger(value) && value >= 0) ||
       !Array.isArray(data.priceTasks)) {
     return unavailable("The Products Lambda returned an unexpected response.");
   }
-  if (data.approvals !== undefined && !Array.isArray(data.approvals)) {
-    return unavailable("The pricing approvals response is invalid.");
-  }
-  if (data.approvalCount !== undefined &&
-      (!Number.isInteger(data.approvalCount) || data.approvalCount < 0)) {
-    return unavailable("The pricing approval count is invalid.");
-  }
   return {
     status: "live", error: null, catalogue: data.catalogue,
-    priceTasks: data.priceTasks,
-    approvals: data.approvals ?? [], approvalCount: data.approvalCount ?? null
+    priceTasks: data.priceTasks, approvals: [], approvalCount: null
   };
 }

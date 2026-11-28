@@ -3,29 +3,42 @@ import { usePricingAccess } from "../context/PricingAccessContext.jsx";
 import { makeProductDashboardApi } from "../services/productDashboardApi.js";
 import { deriveProductDashboardView } from "../pages/dashboards/shared/productDashboardView.js";
 
+const initialState = { loading: true, data: null, error: null, updatedAt: null };
+
 export function useProductDashboard() {
   const { authenticated, role, getAccessToken } = usePricingAccess();
-  const [state, setState] = useState({ loading: false, data: null, error: null });
+  const [state, setState] = useState(initialState);
+  const [refreshRequest, setRefreshRequest] = useState(null);
+  const owner = role === "OWNER";
 
   useEffect(() => {
     if (!authenticated) {
-      setState({ loading: false, data: null, error: null });
+      setState(initialState);
       return;
     }
     const controller = new AbortController();
-    setState({ loading: true, data: null, error: null });
-    makeProductDashboardApi(getAccessToken).summary(controller.signal)
+    setState(initialState);
+    const api = makeProductDashboardApi(getAccessToken);
+    const request = owner ? api.ownerApprovals : api.summary;
+    request(controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setState({ loading: false, data, error: null });
+        if (!controller.signal.aborted) setState({ loading: false, data, error: null, updatedAt: Date.now() });
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setState({ loading: false, data: null, error: error.message });
+        if (!controller.signal.aborted) setState({ ...initialState, loading: false, error: error.message });
       });
     return () => controller.abort();
-  }, [authenticated, getAccessToken]);
+  }, [authenticated, getAccessToken, owner, refreshRequest]);
 
+  const view = deriveProductDashboardView({ authenticated, owner, ...state });
   return {
-    ...deriveProductDashboardView({ authenticated, ...state }),
-    authenticated, role
+    ...view,
+    authenticated, role,
+    updatedAt: view.status === "live" ? state.updatedAt : null,
+    lastRefreshAt: refreshRequest?.requestedAt ?? null,
+    refresh: () => {
+      setState(initialState);
+      setRefreshRequest({ requestedAt: Date.now() });
+    }
   };
 }

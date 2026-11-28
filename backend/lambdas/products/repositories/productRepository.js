@@ -5,6 +5,17 @@ const PRODUCT_COLUMNS = `
   selling_price, reorder_point, created_at
 `;
 
+async function auditProduct(db, actorId, operation, productId, metadata = {}) {
+  // The protected HTTP controllers always pass a Neon-verified actor ID.
+  // Optional for older offline import/maintenance helpers, never for HTTP.
+  if (actorId === undefined) return;
+  await db.query(
+    `INSERT INTO public.audit_log (actor_id, operation, entity_type, entity_id, metadata)
+     VALUES ($1, $2, 'PRODUCT', $3, $4::jsonb)`,
+    [actorId, operation, productId, JSON.stringify(metadata)]
+  );
+}
+
 export async function findAllProducts() {
   const result = await pool.query(`
     SELECT ${PRODUCT_COLUMNS}
@@ -57,7 +68,7 @@ export async function findActivePricingRuleByCategory(category) {
   return result.rows[0] ?? null;
 }
 
-export async function insertProduct(product) {
+export async function insertProduct(product, actorId) {
   const { name, sku, barcode, category, reorder_point } = product;
   const client = await pool.connect();
 
@@ -90,6 +101,9 @@ export async function insertProduct(product) {
       [newProduct.id]
     );
 
+    await auditProduct(client, actorId, "PRODUCT_CREATED", newProduct.id,
+      { sku: newProduct.sku, category: newProduct.category });
+
     await client.query("COMMIT");
     return newProduct;
   } catch (error) {
@@ -102,7 +116,7 @@ export async function insertProduct(product) {
 
 // Only the five allowed catalogue fields can be written by this function.
 // Never interpolate an arbitrary client-supplied SQL column name.
-export async function updateProductDetails(id, changes) {
+export async function updateProductDetails(id, changes, actorId) {
   const allowedFields = ["name", "sku", "barcode", "category", "reorder_point"];
   const fields = allowedFields.filter((field) => Object.hasOwn(changes, field));
   const parameters = [id, ...fields.map((field) => changes[field])];
@@ -122,30 +136,55 @@ export async function updateProductDetails(id, changes) {
     categoryGuard = ` AND (category = $${parameters.length} OR selling_price = 0)`;
   }
 
-  const result = await pool.query(
-    `
-      UPDATE public.products
-      SET ${assignments}
-      WHERE id = $1${categoryGuard}
-      RETURNING ${PRODUCT_COLUMNS}
-    `,
-    parameters
-  );
-
-  return result.rows[0] ?? null;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(
+      `UPDATE public.products
+         SET ${assignments}
+       WHERE id = $1${categoryGuard}
+       RETURNING ${PRODUCT_COLUMNS}`,
+      parameters
+    );
+    const updated = result.rows[0] ?? null;
+    if (updated) {
+      await auditProduct(client, actorId, "PRODUCT_UPDATED", id,
+        { changed_fields: fields });
+    }
+    await client.query("COMMIT");
+    return updated;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
-export async function setProductActive(id, active) {
-  const result = await pool.query(
-    `
-      UPDATE public.products
-      SET active = $2
-      WHERE id = $1
-      RETURNING ${PRODUCT_COLUMNS}
-    `,
-    [id, active]
-  );
-  return result.rows[0] ?? null;
+export async function setProductActive(id, active, actorId) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(
+      `UPDATE public.products
+          SET active = $2
+        WHERE id = $1
+        RETURNING ${PRODUCT_COLUMNS}`,
+      [id, active]
+    );
+    const updated = result.rows[0] ?? null;
+    if (updated) {
+      await auditProduct(client, actorId,
+        active ? "PRODUCT_REACTIVATED" : "PRODUCT_ARCHIVED", id);
+    }
+    await client.query("COMMIT");
+    return updated;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 // Identifiers below come ONLY from PostgreSQL's own foreign-key catalogue,
@@ -265,7 +304,7 @@ export async function findProductDeletionEligibility(id) {
   return inspectDeletionEligibility(pool, id);
 }
 
-export async function deleteProductIfEligible(id) {
+export async function deleteProductIfEligible(id, actorId) {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -289,10 +328,10 @@ export async function deleteProductIfEligible(id) {
 
     // Preserve a minimal audit trail even though the catalogue record is gone.
     await client.query(
-      `INSERT INTO public.audit_log (operation, entity_type, entity_id, metadata)
+      `INSERT INTO public.audit_log (operation, entity_type, entity_id, metadata, actor_id)
        VALUES ('PERMANENT_DELETE', 'PRODUCT', $1,
-               jsonb_build_object('sku', $2::text, 'name', $3::text))`,
-      [deleted.rows[0].id, deleted.rows[0].sku, deleted.rows[0].name]
+               jsonb_build_object('sku', $2::text, 'name', $3::text), $4)`,
+      [deleted.rows[0].id, deleted.rows[0].sku, deleted.rows[0].name, actorId ?? null]
     );
     await client.query("COMMIT");
     return { status: "deleted", can_delete: true, product: deleted.rows[0] };

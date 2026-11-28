@@ -1,17 +1,17 @@
 import { useMemo, useState } from "react";
 import {
-  Activity, ArrowUpRight, BarChart3, BellRing, Building2, ClipboardCheck,
-  Coins, PackageSearch, ShoppingBag, Sparkles, Store, Tags, TrendingUp,
+  Activity, BarChart3, BellRing, Building2, ClipboardCheck,
+  Coins, ShoppingBag, Sparkles, Store, Tags, TrendingUp,
   TriangleAlert
 } from "lucide-react";
-import { Link } from "react-router";
+import DashboardHeader from "../../../components/dashboards/DashboardHeader.jsx";
 import { useProductDashboard } from "../../../hooks/useProductDashboard.js";
 import {
   DEMO_BRANCHES, DEMO_OWNER_ACTIVITY,
   OWNER_PERIODS, getOwnerDashboardSnapshot
 } from "../shared/dashboardDemoData.js";
 import {
-  DashboardBadge, DashboardBarChart, DashboardHeading, DashboardKpi,
+  DashboardBadge, DashboardBarChart, DashboardKpi,
   DashboardLink, DashboardPanel, DashboardProductStatusNotice, PendingModule, moneyEGP
 } from "../shared/DashboardUi.jsx";
 
@@ -32,16 +32,16 @@ export default function OwnerDashboard() {
   return (
     <main className="space-y-6 text-brand-ink">
       <DashboardProductStatusNotice status={products.status} error={products.error} owner />
-      <DashboardHeading
-        eyebrow="Owner workspace / business overview"
+      <DashboardHeader
+        label="Owner dashboard"
         title="Your business, at a glance."
         description="Monitor sales, gross profit, branch performance, stock risks and pricing proposals across your shops."
         role="Owner"
-      >
-        <Link to="/dashboard/product-manager" className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-white/90 px-4 py-3 text-xs font-bold text-brand-navy hover:bg-white">
-          <PackageSearch size={16} /> Preview Manager dashboard <ArrowUpRight size={15} />
-        </Link>
-      </DashboardHeading>
+        updatedAt={products.updatedAt}
+        lastRefreshAt={products.lastRefreshAt}
+        refreshing={products.status === "loading"}
+        onRefresh={products.refresh}
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-border bg-white p-4 shadow-sm sm:p-5">
         <div>

@@ -6,7 +6,10 @@ import { makeProductDashboardApi } from "../../frontend/src/services/productDash
 const neon = {
   source: "neon",
   catalogue: { activeProducts: 7, categories: 1, unpricedProducts: 3 },
-  priceTasks: [{ id: "product-1", product: "Detergent", sku: "HOU-005", task: "Initial price pending", state: "Needs first price" }],
+  priceTasks: [{ id: "product-1", product: "Detergent", sku: "HOU-005", task: "Initial price pending", state: "Needs first price" }]
+};
+const ownerApprovals = {
+  source: "neon",
   approvalCount: 0,
   approvals: []
 };
@@ -37,35 +40,40 @@ test("backend errors never fall back to mock product figures", () => {
 });
 
 test("valid Neon owner response provides exact counts and an empty approvals state", () => {
-  const view = deriveProductDashboardView({ authenticated: true, loading: false, data: neon, error: null });
+  const view = deriveProductDashboardView({ authenticated: true, owner: true, loading: false, data: ownerApprovals, error: null });
   assert.equal(view.status, "live");
-  assert.deepEqual(view.catalogue, { activeProducts: 7, categories: 1, unpricedProducts: 3 });
-  assert.deepEqual(view.priceTasks, neon.priceTasks);
+  assert.equal(view.catalogue, null);
+  assert.deepEqual(view.priceTasks, []);
   assert.deepEqual(view.approvals, []);
   assert.equal(view.approvalCount, 0);
 });
 
 test("manager response intentionally omits owner-only approvals", () => {
-  const { approvals, approvalCount, ...managerData } = neon;
-  const view = deriveProductDashboardView({ authenticated: true, loading: false, data: managerData, error: null });
+  const view = deriveProductDashboardView({ authenticated: true, loading: false, data: neon, error: null });
   assert.equal(view.status, "live");
-  assert.equal(view.catalogue.activeProducts, 7);
+  assert.deepEqual(view.catalogue, { activeProducts: 7, categories: 1, unpricedProducts: 3 });
+  assert.deepEqual(view.priceTasks, neon.priceTasks);
   assert.deepEqual(view.approvals, []);
   assert.equal(view.approvalCount, null);
 });
 
 test("invalid server response fails closed without displaying demo data", () => {
   const invalid = [
+    null,
     { ...neon, source: "sample" },
     { ...neon, catalogue: { ...neon.catalogue, activeProducts: "7" } },
     { ...neon, priceTasks: null },
-    { ...neon, approvalCount: -1 },
-    { ...neon, approvals: {} }
+    ownerApprovals
   ];
   for (const data of invalid) {
     const view = deriveProductDashboardView({ authenticated: true, loading: false, data, error: null });
     assert.equal(view.status, "error");
     assert.equal(view.catalogue, null);
+  }
+  for (const data of [neon, { ...ownerApprovals, approvalCount: -1 }, { ...ownerApprovals, approvals: {} }]) {
+    const view = deriveProductDashboardView({ authenticated: true, owner: true, loading: false, data, error: null });
+    assert.equal(view.status, "error");
+    assert.equal(view.approvalCount, null);
   }
 });
 
@@ -81,11 +89,12 @@ test("dashboard service calls the protected Products endpoint using a fresh Cogn
   let sequence = 0;
   const api = makeProductDashboardApi(async () => `access-token-${++sequence}`);
   const result = await api.summary();
-  await api.summary();
+  await api.ownerApprovals();
   assert.equal(result.catalogue.activeProducts, 7);
   assert.equal(sequence, 2);
   assert.equal(requests.length, 2);
   assert.match(requests[0].url, /\/api\/dashboard\/products\/summary$/);
+  assert.match(requests[1].url, /\/api\/dashboard\/products\/owner-approvals$/);
   assert.equal(requests[0].options.headers.Authorization, "Bearer access-token-1");
   assert.equal(requests[1].options.headers.Authorization, "Bearer access-token-2");
 });

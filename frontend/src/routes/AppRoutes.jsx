@@ -70,8 +70,10 @@ export default function AppRoutes() {
           <Route path="/sales/history" element={<SalesHistory />} />
           <Route path="/sales/returns" element={<ReturnsManagement />} />
         </Route>
-        <Route element={<ProtectedRoute roles={['OWNER', 'PRODUCT_MANAGER']} />}>
+        <Route element={<ProtectedRoute roles={['PRODUCT_MANAGER']} />}>
           <Route path="/dashboard/product-manager" element={<ProductManagerDashboard />} />
+        </Route>
+        <Route element={<ProtectedRoute roles={['OWNER', 'PRODUCT_MANAGER']} />}>
           <Route path="/products/catalogue" element={<ProductCatalogue />} />
           <Route path="/products/details" element={<ProductDetailsPricing />} />
           <Route path="/products/repricing" element={<BulkRepricing />} />

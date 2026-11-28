@@ -18,8 +18,8 @@ export function DashboardPreviewNotice() {
   );
 }
 
-// Product-owned figures become live after Cognito sign-in. Other Lambdas are
-// not yet integrated, so their illustrative sections remain clearly marked.
+// Product-owned figures become live after Cognito sign-in. Do not claim that
+// inaccessible Inventory data is real just because the Products API is live.
 export function DashboardProductStatusNotice({ status, error, owner = false }) {
   if (status === "preview") return <DashboardPreviewNotice />;
   const loading = status === "loading";
@@ -38,7 +38,9 @@ export function DashboardProductStatusNotice({ status, error, owner = false }) {
         <p className="font-bold">{live ? `${subject} · live from Neon` : loading ? `Loading ${subject.toLowerCase()} from Neon` : `${subject} unavailable`}</p>
         <p className="mt-0.5 leading-5">
           {status === "error" ? `${error || "The Products Lambda could not be reached."} Product figures are hidden until the connection works. ` : ""}
-          Sales, stock, inventory and purchasing sections are still illustrative previews until the other Lambdas are connected.
+          {owner
+            ? "Sales, stock, inventory and purchasing sections are still illustrative previews until the other Lambdas are connected."
+            : "Inventory stock and purchasing figures are withheld until their protected Lambda endpoints are integrated."}
         </p>
       </div>
     </div>

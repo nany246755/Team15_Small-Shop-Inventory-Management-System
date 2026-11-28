@@ -1,7 +1,10 @@
-import { useEffect, useState } from "react";
-import { productApi } from "../../../services/productApi.js";
+import { useEffect, useMemo, useState } from "react";
+import { usePricingAccess } from "../../../context/PricingAccessContext.jsx";
+import { makeProductApi } from "../../../services/productApi.js";
 
 export function usePricingCatalogue() {
+  const { authenticated, getAccessToken } = usePricingAccess();
+  const productApi = useMemo(() => makeProductApi(getAccessToken), [getAccessToken]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -9,12 +12,21 @@ export function usePricingCatalogue() {
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    if (!authenticated) {
+      setProducts([]);
+      setCategories([]);
+      setLoading(false);
+      setError("Sign in with Cognito to access the product catalogue.");
+      return;
+    }
     const controller = new AbortController();
     let current = true;
 
     async function load() {
       setLoading(true);
       setError("");
+      setProducts([]);
+      setCategories([]);
       try {
         const [productResponse, categoryResponse] = await Promise.all([
           productApi.getAll(controller.signal),
@@ -38,7 +50,7 @@ export function usePricingCatalogue() {
       current = false;
       controller.abort();
     };
-  }, [reloadKey]);
+  }, [authenticated, productApi, reloadKey]);
 
   return {
     products,

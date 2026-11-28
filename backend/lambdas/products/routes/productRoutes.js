@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requirePricingActor, requireProductPermission } from "../../../shared/auth/requirePricingActor.js";
 import {
   listProducts,
   listActiveCategories,
@@ -12,16 +13,19 @@ import {
 } from "../controllers/productController.js";
 
 const router = Router();
+router.use(requirePricingActor);
+const canRead = requireProductPermission("PRODUCT_READ");
+const canWrite = requireProductPermission("PRODUCT_WRITE");
 
-router.get("/categories", listActiveCategories);
-router.get("/", listProducts);
-router.get("/:id/deletion-eligibility", checkProductDeletionEligibility);
-router.get("/:id", getSingleProduct);
+router.get("/categories", canRead, listActiveCategories);
+router.get("/", canRead, listProducts);
+router.get("/:id/deletion-eligibility", canWrite, checkProductDeletionEligibility);
+router.get("/:id", canRead, getSingleProduct);
 
-router.post("/", createNewProduct);
-router.patch("/:id", updateExistingProduct);
-router.patch("/:id/archive", archiveExistingProduct);
-router.patch("/:id/reactivate", reactivateExistingProduct);
-router.delete("/:id", deleteUnusedProduct);
+router.post("/", canWrite, createNewProduct);
+router.patch("/:id", canWrite, updateExistingProduct);
+router.patch("/:id/archive", canWrite, archiveExistingProduct);
+router.patch("/:id/reactivate", canWrite, reactivateExistingProduct);
+router.delete("/:id", canWrite, deleteUnusedProduct);
 
 export default router;

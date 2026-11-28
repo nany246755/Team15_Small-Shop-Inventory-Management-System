@@ -1,0 +1,308 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Team15 Products API and durable pricing-event publisher (deploy only after review)
+
+Parameters:
+  CodeBucket:
+    Type: String
+    Description: Existing S3 bucket containing the zipped backend with production dependencies
+  CodeKey:
+    Type: String
+    Description: S3 key to the backend ZIP (lambdas/, shared/, node_modules/ at archive root)
+  DatabaseUrl:
+    Type: String
+    NoEcho: true
+    Description: Neon server-side connection URL; NEVER place this in frontend code
+  CognitoUserPoolId:
+    Type: String
+  CognitoClientId:
+    Type: String
+  CognitoEndpoint:
+    Type: String
+    Default: ''
+    Description: Local Floci token issuer origin; leave blank for AWS Cognito
+  CognitoJwksEndpoint:
+    Type: String
+    Default: ''
+    Description: Optional Floci Lambda-reachable origin for JWKS keys (same pool)
+  EventBridgeEndpoint:
+    Type: String
+    Default: ''
+    Description: Local Floci EventBridge origin; leave blank for real AWS
+  FrontendOrigin:
+    Type: String
+    Default: 'http://localhost:5173'
+  EnableAwsGatewayJwt:
+    Type: String
+    Default: 'true'
+    AllowedValues: ['true', 'false']
+    Description: Enabled by default for real AWS; explicitly use false ONLY for local Floci token issuers (backend still verifies JWT)
+
+Conditions:
+  UseGatewayJwt: !Equals [!Ref EnableAwsGatewayJwt, 'true']
+
+Resources:
+  PricingEventBus:
+    Type: AWS::Events::EventBus
+    Properties:
+      Name: !Sub 'team15-pricing-${AWS::StackName}'
+
+  ProductsExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      # Only CloudWatch Logs. The Products Lambda needs NO PutEvents permission:
+      # it writes the transactional outbox in Neon, not AWS directly.
+
+  PricingPublisherExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: PublishToPricingBusOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: events:PutEvents
+                Resource: !GetAtt PricingEventBus.Arn
+
+  ProductsFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'team15-products-${AWS::StackName}'
+      Runtime: nodejs22.x
+      Handler: lambdas/products/handler/index.handler
+      Role: !GetAtt ProductsExecutionRole.Arn
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKey
+      Timeout: 20
+      MemorySize: 256
+      Environment:
+        Variables:
+          DATABASE_URL: !Ref DatabaseUrl
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+          COGNITO_CLIENT_ID: !Ref CognitoClientId
+          COGNITO_ENDPOINT: !Ref CognitoEndpoint
+          COGNITO_JWKS_ENDPOINT: !Ref CognitoJwksEndpoint
+
+  PricingPublisherFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Sub 'team15-pricing-publisher-${AWS::StackName}'
+      Runtime: nodejs22.x
+      Handler: lambdas/products/events/handler.handler
+      Role: !GetAtt PricingPublisherExecutionRole.Arn
+      Code:
+        S3Bucket: !Ref CodeBucket
+        S3Key: !Ref CodeKey
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          DATABASE_URL: !Ref DatabaseUrl
+          PRICING_EVENT_BUS_NAME: !Ref PricingEventBus
+          EVENTBRIDGE_ENDPOINT: !Ref EventBridgeEndpoint
+
+  ProductsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${ProductsFunction}'
+      RetentionInDays: 14
+  PricingPublisherLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${PricingPublisherFunction}'
+      RetentionInDays: 14
+
+  PricingAuditEventLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/events/team15-pricing-${AWS::StackName}'
+      RetentionInDays: 14
+      ResourcePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: [events.amazonaws.com, delivery.logs.amazonaws.com]
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub 'arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/events/team15-pricing-${AWS::StackName}:*'
+
+  PricingAppliedEventTrace:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Store applied product-pricing events in CloudWatch for a demonstrable audit trail
+      EventBusName: !Ref PricingEventBus
+      EventPattern:
+        source: [team15.products]
+        detail-type: [PRODUCT_PRICE_CHANGED, REPRICING_BATCH_APPLIED]
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt PricingAuditEventLogs.Arn
+          Id: PricingAppliedLogTrace
+
+  PublisherSchedule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: Deliver committed Products pricing outbox rows to EventBridge
+      ScheduleExpression: rate(1 minute)
+      State: ENABLED
+      Targets:
+        - Arn: !GetAtt PricingPublisherFunction.Arn
+          Id: ProductsPricingOutbox
+  AllowScheduleToInvokePublisher:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref PricingPublisherFunction
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt PublisherSchedule.Arn
+
+  ProductsApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub 'team15-products-http-${AWS::StackName}'
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: [!Ref FrontendOrigin]
+        AllowMethods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+        AllowHeaders: [authorization, content-type]
+
+  ProductsIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref ProductsApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt ProductsFunction.Arn
+      PayloadFormatVersion: '1.0'
+
+  AwsCognitoAuthorizer:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Condition: UseGatewayJwt
+    Properties:
+      ApiId: !Ref ProductsApi
+      Name: Team15CognitoAccessToken
+      AuthorizerType: JWT
+      IdentitySource: ['$request.header.Authorization']
+      JwtConfiguration:
+        Audience: [!Ref CognitoClientId]
+        Issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPoolId}'
+
+  ProductsRootRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'ANY /api/products'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+      AuthorizationType: !If [UseGatewayJwt, JWT, NONE]
+      AuthorizerId: !If [UseGatewayJwt, !Ref AwsCognitoAuthorizer, !Ref 'AWS::NoValue']
+  ProductsSubRoutes:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'ANY /api/products/{proxy+}'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+      AuthorizationType: !If [UseGatewayJwt, JWT, NONE]
+      AuthorizerId: !If [UseGatewayJwt, !Ref AwsCognitoAuthorizer, !Ref 'AWS::NoValue']
+  PricingRootRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'ANY /api/pricing'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+      AuthorizationType: !If [UseGatewayJwt, JWT, NONE]
+      AuthorizerId: !If [UseGatewayJwt, !Ref AwsCognitoAuthorizer, !Ref 'AWS::NoValue']
+  PricingSubRoutes:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'ANY /api/pricing/{proxy+}'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+      AuthorizationType: !If [UseGatewayJwt, JWT, NONE]
+      AuthorizerId: !If [UseGatewayJwt, !Ref AwsCognitoAuthorizer, !Ref 'AWS::NoValue']
+  RepricingRootRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'ANY /api/repricing'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+      AuthorizationType: !If [UseGatewayJwt, JWT, NONE]
+      AuthorizerId: !If [UseGatewayJwt, !Ref AwsCognitoAuthorizer, !Ref 'AWS::NoValue']
+  RepricingSubRoutes:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'ANY /api/repricing/{proxy+}'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+      AuthorizationType: !If [UseGatewayJwt, JWT, NONE]
+      AuthorizerId: !If [UseGatewayJwt, !Ref AwsCognitoAuthorizer, !Ref 'AWS::NoValue']
+  DashboardProductsRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'ANY /api/dashboard/products/{proxy+}'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+      AuthorizationType: !If [UseGatewayJwt, JWT, NONE]
+      AuthorizerId: !If [UseGatewayJwt, !Ref AwsCognitoAuthorizer, !Ref 'AWS::NoValue']
+  OwnerSubRoutes:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'ANY /api/owner/{proxy+}'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+      AuthorizationType: !If [UseGatewayJwt, JWT, NONE]
+      AuthorizerId: !If [UseGatewayJwt, !Ref AwsCognitoAuthorizer, !Ref 'AWS::NoValue']
+  HealthRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'GET /health'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+  ReadinessRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref ProductsApi
+      RouteKey: 'GET /ready'
+      Target: !Join ['/', ['integrations', !Ref ProductsIntegration]]
+
+  ApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref ProductsApi
+      StageName: '$default'
+      AutoDeploy: true
+  AllowApiToInvokeProducts:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ProductsFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${ProductsApi}/*/*'
+
+Outputs:
+  ProductsApiUrl:
+    Description: API Gateway base URL (local emulator addressing may differ)
+    Value: !Sub 'https://${ProductsApi}.execute-api.${AWS::Region}.amazonaws.com'
+  ProductsFunctionName:
+    Value: !Ref ProductsFunction
+  PricingPublisherFunctionName:
+    Value: !Ref PricingPublisherFunction
+  PricingEventBusName:
+    Value: !Ref PricingEventBus
+  PricingAppliedLogGroup:
+    Value: !Ref PricingAuditEventLogs

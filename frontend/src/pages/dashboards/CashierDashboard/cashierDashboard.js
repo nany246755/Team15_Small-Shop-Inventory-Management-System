@@ -1,24 +1,13 @@
 import { toCents } from '../../sales/shared/money.js';
+import { clockTime, dayOf } from '../../../components/dashboards/dashboardDateTime.js';
+
+export { clockTime, longDate } from '../../../components/dashboards/dashboardDateTime.js';
 
 export const HOLD_MINUTES = 10;
 
 export const receiptNumber = (id) => `#${id.slice(0, 8).toUpperCase()}`;
 export const holdReference = (id) => `H-${id.slice(0, 6).toUpperCase()}`;
 export const centsOf = toCents;
-
-// "Tuesday, 24 November 2026" for the shop's date, the same on every computer.
-export function longDate(date) {
-  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
-    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
-  }).formatToParts(new Date(`${date}T12:00:00Z`)).map(({ type, value }) => [type, value]));
-  return `${parts.weekday}, ${parts.day} ${parts.month} ${parts.year}`;
-}
-
-// Times are shown in the shop's timezone, not the computer's.
-export const clockTime = (iso, timeZone) =>
-  new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone });
-
-const dayOf = (iso, timeZone) => new Date(iso).toLocaleDateString('en-CA', { timeZone });
 
 export function saleWhen(iso, { date, timezone }) {
   const day = dayOf(iso, timezone);

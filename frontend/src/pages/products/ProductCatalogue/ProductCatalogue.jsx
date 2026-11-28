@@ -1,6 +1,7 @@
 import { Archive, CheckCircle2, CircleAlert, RotateCcw, Trash2, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { productApi } from "../../../services/productApi.js";
+import { usePricingAccess } from "../../../context/PricingAccessContext.jsx";
+import { makeProductApi } from "../../../services/productApi.js";
 
 const SKU_PREFIX_BY_CATEGORY = {
   Beverages: "BEV",
@@ -122,6 +123,8 @@ function ProductFeedback({ feedback, onDismiss }) {
 }
 
 export default function ProductCatalogue() {
+  const { authenticated, getAccessToken } = usePricingAccess();
+  const productApi = useMemo(() => makeProductApi(getAccessToken), [getAccessToken]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -142,12 +145,21 @@ export default function ProductCatalogue() {
   const [feedback, setFeedback] = useState(null);
 
   useEffect(() => {
+    if (!authenticated) {
+      setProducts([]);
+      setCategories([]);
+      setLoading(false);
+      setLoadError("Sign in with Cognito to access the product catalogue.");
+      return;
+    }
     const controller = new AbortController();
     let current = true;
 
     async function load() {
       setLoading(true);
       setLoadError("");
+      setProducts([]);
+      setCategories([]);
       try {
         const [productsResponse, categoriesResponse] = await Promise.all([
           productApi.getAll(controller.signal),
@@ -168,7 +180,7 @@ export default function ProductCatalogue() {
       current = false;
       controller.abort();
     };
-  }, [reloadKey]);
+  }, [authenticated, productApi, reloadKey]);
 
   const filteredProducts = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -377,9 +389,9 @@ export default function ProductCatalogue() {
 
         <section className="grid gap-4 sm:grid-cols-3" aria-label="Catalogue summary">
           {[
-            { label: "Active products", value: activeCount, accent: "border-l-brand-blue" },
-            { label: "Archived products", value: products.length - activeCount, accent: "border-l-brand-teal" },
-            { label: "Categories", value: categories.length, accent: "border-l-brand-purple" }
+            { label: "Active products", value: loading || loadError ? "—" : activeCount, accent: "border-l-brand-blue" },
+            { label: "Archived products", value: loading || loadError ? "—" : products.length - activeCount, accent: "border-l-brand-teal" },
+            { label: "Categories", value: loading || loadError ? "—" : categories.length, accent: "border-l-brand-purple" }
           ].map((card) => (
             <div key={card.label} className={`rounded-2xl border border-brand-border border-l-4 bg-white p-5 shadow-sm ${card.accent}`}>
               <p className="text-sm font-semibold text-brand-muted">{card.label}</p>
@@ -491,7 +503,7 @@ export default function ProductCatalogue() {
             )}
           </div>
           <div className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">
-            Showing {filteredProducts.length} of {products.length} products from Neon.
+            {loading ? "Loading products…" : loadError ? "Live product totals unavailable until the request succeeds." : `Showing ${filteredProducts.length} of ${products.length} products from Neon.`}
           </div>
         </section>
 

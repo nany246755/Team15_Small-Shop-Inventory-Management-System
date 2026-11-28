@@ -150,7 +150,11 @@ test('each role starts on its own page and returns only to its own pages', async
   assert.equal(canOpen('CASHIER', '/sales/availability'), true);
   assert.equal(canOpen('OWNER', '/sales/availability'), false);
   assert.equal(canOpen('OWNER', '/dashboard'), true);
-  assert.equal(canOpen('OWNER', '/dashboard/product-manager'), true);
+  assert.equal(canOpen('OWNER', '/dashboard/product-manager'), false);
+  assert.equal(canOpen('OWNER', '/dashboard/product-manager?location=all'), false);
+  assert.equal(canOpen('CASHIER', '/dashboard/product-manager'), false);
+  assert.equal(canOpen('PRODUCT_MANAGER', '/dashboard/product-manager'), true);
+  assert.equal(canOpen('OWNER', '/products/catalogue'), true);
   assert.equal(canOpen('CASHIER', '/sales/returns?sale=1'), true);
   assert.equal(canOpen('OWNER', '/sales/history'), false);
   assert.equal(canOpen('CASHIER', '/sales/reports'), false);

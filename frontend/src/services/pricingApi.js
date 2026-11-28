@@ -2,13 +2,13 @@
 // teammate's session function is called per request, so refreshed tokens work.
 const BASE = (import.meta.env?.VITE_PRODUCTS_API_BASE_URL ?? "").replace(/\/+$/, "");
 
-export async function pricingRequest(path, getAccessToken, { method = "GET", body, signal } = {}) {
+export async function pricingRequest(path, getAccessToken, { method = "GET", body, signal, service = "Pricing" } = {}) {
   if (typeof getAccessToken !== "function") {
     throw new Error("Cognito authentication is not connected.");
   }
   const token = await getAccessToken();
   if (typeof token !== "string" || !token.trim()) {
-    throw new Error("Sign in with Cognito to use pricing services.");
+    throw new Error(`Sign in with Cognito to use ${service} services.`);
   }
   let response;
   try {
@@ -24,7 +24,7 @@ export async function pricingRequest(path, getAccessToken, { method = "GET", bod
     });
   } catch (error) {
     if (error.name === "AbortError") throw error;
-    throw new Error("Could not reach the pricing backend. Check port 3001 and the Vite API proxy.");
+    throw new Error(`Could not reach the ${service} backend. Check port 3001 and the Vite API proxy.`);
   }
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
@@ -33,7 +33,7 @@ export async function pricingRequest(path, getAccessToken, { method = "GET", bod
       : payload?.errors && typeof payload.errors === "object"
         ? Object.values(payload.errors).join(" ")
         : "";
-    const message = errors || payload?.message || `Pricing request failed (HTTP ${response.status}).`;
+    const message = errors || payload?.message || `${service} request failed (HTTP ${response.status}).`;
     const failure = new Error(message);
     failure.status = response.status;
     failure.code = payload?.code;

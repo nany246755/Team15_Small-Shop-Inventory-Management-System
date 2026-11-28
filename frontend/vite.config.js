@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
   // =====================================
   const productsTarget =
     env.PRODUCTS_API_PROXY_TARGET ||
-    "http://localhost:3001";
+    "http://127.0.0.1:3001";
 
   // =====================================
   // SALES BACKEND
@@ -29,14 +29,14 @@ export default defineConfig(({ mode }) => {
   // =====================================
   const inventoryTarget =
     env.INVENTORY_API_PROXY_TARGET ||
-    "http://localhost:4002";
+    "http://127.0.0.1:4002";
 
   // =====================================
   // COGNITO / FLOCI
   // =====================================
   const cognitoTarget =
     env.COGNITO_PROXY_TARGET ||
-    "http://localhost:4566";
+    "http://127.0.0.1:4566";
 
   return {
     plugins: [

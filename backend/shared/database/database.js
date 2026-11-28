@@ -15,3 +15,10 @@ export const pool = new Pool({
   connectionTimeoutMillis: 5000,
   idleTimeoutMillis: 30000,
 });
+
+// PostgreSQL can drop an idle connection without an in-flight query.
+// Handling this event prevents an unhandled EventEmitter error from crashing
+// the entire local Products server (which otherwise surfaces as Vite HTTP 502).
+pool.on("error", (error) => {
+  console.error("An idle PostgreSQL connection failed:", error?.code || "connection_closed");
+});

@@ -5,6 +5,9 @@ export function makeProductDashboardApi(getAccessToken) {
   return {
     summary: (signal) => pricingRequest(
       "/api/dashboard/products/summary", getAccessToken, { signal }
+    ),
+    ownerApprovals: (signal) => pricingRequest(
+      "/api/dashboard/products/owner-approvals", getAccessToken, { signal }
     )
   };
 }
