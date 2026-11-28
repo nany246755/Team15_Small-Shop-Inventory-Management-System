@@ -1,12 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as api from '../../frontend/src/services/salesDemoApi.js';
 import {
-  dayLabel, groupByDay, presetRange, returnedTotal, returnLabel, saleTotal, saleUnits, toInstants,
+  dayLabel, groupByDay, presetRange, returnedTotal, returnLabel, saleTotal, toInstants,
 } from '../../frontend/src/pages/sales/SalesHistory/salesHistory.js';
 
+// Filters, search and pages are tested on the real backend (tests/sales/backend/salesHistory.test.mjs).
 const today = new Date(2026, 2, 1, 15, 30);
-const everything = { limit: 1000 };
 
 test('date presets cross a month boundary correctly', () => {
   assert.deepEqual(presetRange('today', today), { from: '2026-03-01', to: '2026-03-01' });
@@ -39,39 +38,4 @@ test('a return never changes the original total', () => {
   sale.items[0].returnedQuantity = 3;
   assert.equal(returnLabel(sale), 'Returned');
   assert.equal(saleTotal(sale), 3030);
-});
-
-test('the summary covers every match, not only the visible page', async () => {
-  const all = await api.listSales(everything);
-  const page = await api.listSales({ limit: 5 });
-  assert.equal(page.sales.length, 5);
-  assert.deepEqual(page.summary, all.summary);
-  const cents = all.sales.reduce((sum, sale) => sum + saleTotal(sale), 0);
-  assert.equal(Math.round(Number(all.summary.amount) * 100), cents);
-  assert.equal(all.summary.units, all.sales.reduce((sum, sale) => sum + saleUnits(sale), 0));
-});
-
-test('filters by payment, date and search', async () => {
-  const card = await api.listSales({ ...everything, paymentMethod: 'CARD_MACHINE' });
-  assert.ok(card.sales.length > 0 && card.sales.every((sale) => sale.paymentMethod === 'CARD_MACHINE'));
-  const [first] = card.sales;
-  const all = (await api.listSales(everything)).summary;
-  assert.equal(card.summary.amount, all.card);
-  assert.deepEqual([card.summary.cash, card.summary.card], [all.cash, all.card]);
-  assert.equal(card.summary.units, card.sales.reduce((sum, sale) => sum + saleUnits(sale), 0));
-  const edge = { ...everything, from: first.completedAt };
-  assert.ok((await api.listSales(edge)).sales.some((sale) => sale.id === first.id));
-  assert.ok(!(await api.listSales({ ...everything, to: first.completedAt })).sales.some((sale) => sale.id === first.id));
-  for (const search of [`#${first.id.slice(0, 8).toUpperCase()}`, first.externalPaymentReference]) {
-    assert.equal((await api.listSales({ ...everything, search })).sales[0].id, first.id);
-  }
-  assert.equal((await api.listSales({ ...everything, search: 'zzz' })).summary.count, 0);
-});
-
-test('a new sale appears first in the history', async () => {
-  const hold = await api.createReservation({ requestId: 'h1', items: [{ productId: 'p5', quantity: 2 }] });
-  const sale = await api.checkout({ requestId: 'c1', reservationId: hold.id, paymentMethod: 'CASH' });
-  const { sales } = await api.listSales(everything);
-  assert.equal(sales[0].id, sale.id);
-  assert.equal(saleTotal(sales[0]), 12620);
 });

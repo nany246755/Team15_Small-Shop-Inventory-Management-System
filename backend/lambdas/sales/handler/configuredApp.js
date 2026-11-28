@@ -12,5 +12,11 @@ function timezone(name) {
 export const createConfiguredApp = (env) => createSalesApp({
   pool: createPool(env.DATABASE_URL),
   timezone: timezone(env.SHOP_TIMEZONE),
-  verifyToken: createTokenVerifier({ userPoolId: env.COGNITO_USER_POOL_ID, clientId: env.COGNITO_CLIENT_ID, endpoint: env.COGNITO_ENDPOINT }),
+  // Inside a Floci Lambda, localhost is the Lambda itself: COGNITO_JWKS_ENDPOINT says where to fetch Floci's keys.
+  verifyToken: createTokenVerifier({
+    userPoolId: env.COGNITO_USER_POOL_ID,
+    clientId: env.COGNITO_CLIENT_ID,
+    endpoint: env.COGNITO_ENDPOINT,
+    jwksEndpoint: env.COGNITO_JWKS_ENDPOINT,
+  }),
 });
