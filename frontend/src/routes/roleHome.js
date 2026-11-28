@@ -17,7 +17,6 @@ const ROLE_PATHS = {
   OWNER: [
     '/dashboard/owner',
     '/dashboard',
-    '/dashboard/product-manager',
     ...PRODUCT_PAGES,
     '/owner/approvals',
     '/owner/settings',

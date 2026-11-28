@@ -1,6 +1,6 @@
 // Transfer actions on the Inventory backend, sent with the signed-in user's Cognito token.
 // The backend checks the token and allows only the Owner to create, approve, dispatch, receive and complete.
-const API_BASE = (import.meta.env?.VITE_INVENTORY_API_BASE_URL || "http://localhost:4002").replace(/\/$/, "");
+const API_BASE = (import.meta.env?.VITE_INVENTORY_API_BASE_URL || "").replace(/\/+$/, "");
 
 // What the Owner can do next at each step of a transfer.
 const NEXT = {

@@ -1,8 +1,17 @@
-import { insertPurchaseOrder, } from "../repositories/purchase-order.repository.js";
 import {
+  insertPurchaseOrder,
   findSuppliers,
+  findSupplierProducts,
   findPurchaseOrders,
 } from "../repositories/purchase-order.repository.js";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function badRequest(message) {
+  const error = new Error(message);
+  error.statusCode = 400;
+  throw error;
+}
 
 export async function getSupplierCatalog() {
   const suppliers = await findSuppliers();
@@ -11,6 +20,14 @@ export async function getSupplierCatalog() {
     totalSuppliers: suppliers.length,
     suppliers,
   };
+}
+
+export async function getSupplierProducts(supplierId) {
+  if (typeof supplierId !== "string" || !UUID_PATTERN.test(supplierId)) {
+    badRequest("Invalid supplier ID");
+  }
+
+  return { products: await findSupplierProducts(supplierId) };
 }
 
 export async function getPurchaseOrderOverview(
@@ -93,15 +110,9 @@ export async function getPurchaseOrderOverview(
 
 
 export function validatePurchaseOrderInput(input) {
-  const fail = (message) => {
-    const error = new Error(message);
-    error.statusCode = 400;
-    throw error;
-  };
-
   if (!input || typeof input !== "object" ||
       Array.isArray(input)) {
-    fail("Invalid request body");
+    badRequest("Invalid request body");
   }
 
   const {
@@ -111,19 +122,16 @@ export function validatePurchaseOrderInput(input) {
     items,
   } = input;
 
-  const uuidPattern =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
   if (typeof supplierId !== "string" ||
-      !uuidPattern.test(supplierId)) {
-    fail("Invalid supplier ID");
+      !UUID_PATTERN.test(supplierId)) {
+    badRequest("Invalid supplier ID");
   }
 
   if (
     typeof branchCode !== "string" ||
     !/^[A-Z0-9_]{1,80}$/.test(branchCode)
   ) {
-    fail("Invalid warehouse code");
+    badRequest("Invalid warehouse code");
   }
 
   if (
@@ -139,7 +147,7 @@ export function validatePurchaseOrderInput(input) {
       ).toISOString().slice(0, 10) !== expectedDeliveryDate
     )
   ) {
-    fail("Expected delivery date must be YYYY-MM-DD");
+    badRequest("Expected delivery date must be YYYY-MM-DD");
   }
 
   if (
@@ -147,27 +155,27 @@ export function validatePurchaseOrderInput(input) {
     items.length < 1 ||
     items.length > 100
   ) {
-    fail("Provide between 1 and 100 order items");
+    badRequest("Provide between 1 and 100 order items");
   }
 
   const seen = new Set();
 
   const validatedItems = items.map((item) => {
     if (!item || typeof item !== "object") {
-      fail("Invalid purchase-order item");
+      badRequest("Invalid purchase-order item");
     }
 
     if (
       typeof item.productId !== "string" ||
-      !uuidPattern.test(item.productId)
+      !UUID_PATTERN.test(item.productId)
     ) {
-      fail("Invalid product ID");
+      badRequest("Invalid product ID");
     }
 
     const productId = item.productId.toLowerCase();
 
     if (seen.has(productId)) {
-      fail("Duplicate products are not allowed");
+      badRequest("Duplicate products are not allowed");
     }
 
     seen.add(productId);
@@ -177,7 +185,7 @@ export function validatePurchaseOrderInput(input) {
       item.quantity < 1 ||
       item.quantity > 100000
     ) {
-      fail("Quantity must be between 1 and 100000");
+      badRequest("Quantity must be between 1 and 100000");
     }
 
     // Money is passed as a decimal string to PostgreSQL.
@@ -186,7 +194,7 @@ export function validatePurchaseOrderInput(input) {
     if (
       !/^(?:0|[1-9]\d{0,8})(?:\.\d{1,2})?$/.test(unitCost)
     ) {
-      fail("Unit cost must be a non-negative amount");
+      badRequest("Unit cost must be a non-negative amount");
     }
 
     return {
