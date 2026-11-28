@@ -17,6 +17,7 @@ import {
 
 import {
   getSuppliers,
+  getProductsForSupplier,
   getPurchaseOrders,
   postPurchaseOrder,
 } from "../controllers/purchase-order.controller.js";
@@ -44,6 +45,7 @@ import {
 
 
 import {
+  getStockCountProducts,
   postStockCount,
   patchStockCountReview,
 } from "../controllers/stock-count-workflow.controller.js";
@@ -91,6 +93,11 @@ router.post(
 router.get(
   "/suppliers",
   getSuppliers
+);
+
+router.get(
+  "/suppliers/:supplierId/products",
+  getProductsForSupplier
 );
 
 router.get(
@@ -156,6 +163,10 @@ router.get(
   getStockCountAudit
 );
 
+router.get(
+  "/stock-counts/products/:branchCode",
+  getStockCountProducts
+);
 
 router.post(
   "/stock-counts",

@@ -33,7 +33,7 @@ docker logs floci 2>&1 | Select-String "Storage:"
 3. Start a new one with the same settings plus persistent storage (one line):
 
    ```powershell
-   docker run -d --name floci -p 4566:4566 -v floci-data:/app/data -v /run/host-services/docker.proxy.sock:/var/run/docker.sock -e FLOCI_STORAGE_MODE=persistent floci/floci:latest /app/application -Dquarkus.http.host=0.0.0.0 -Dfloci.security.allow-unsafe-network-exposure=true
+   docker run -d --name floci -p 4566:4566 -v floci-data:/app/data -v /run/host-services/docker.proxy.sock:/var/run/docker.sock -e FLOCI_STORAGE_MODE=persistent floci/floci:latest /app/application "-Dquarkus.http.host=0.0.0.0" "-Dfloci.security.allow-unsafe-network-exposure=true"
    ```
 
 4. Check that it says `Storage: persistent`:

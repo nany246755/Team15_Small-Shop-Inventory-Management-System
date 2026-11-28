@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Warehouse, Package, AlertTriangle, PackageX, Search, ChevronDown, ChevronRight, X, TrendingUp, Truck, Clock, Info, } from "lucide-react";
-import { INVENTORY_API_URL } from "../../../services/inventoryApi.js";
 import "./inventory-theme.css";
+import { useAuth } from "../../../hooks/useAuth.js";
+import { inventoryFetch } from "../../../services/inventoryFetch.js";
 
 function getAvailable(product) {
   return product.onHand - product.reserved;
@@ -127,6 +128,7 @@ function ProductDetails({ product, onClose }) {
 }
 
 export default function WarehouseInventoryReorder() {
+const { getAccessToken } = useAuth();
 
 const [products, setProducts] = useState([]);
 const [loading, setLoading] = useState(true);
@@ -145,9 +147,9 @@ useEffect(() => {
       setLoading(true);
       setError(null);
 
-      const response = await fetch(
-        `${INVENTORY_API_URL}/locations/CENTRAL_WAREHOUSE/stock`,
-        { signal: controller.signal }
+      const response = await inventoryFetch(
+        "/locations/CENTRAL_WAREHOUSE/stock",
+        { signal: controller.signal, getAccessToken }
       );
 
       if (!response.ok) {
@@ -176,7 +178,7 @@ useEffect(() => {
   loadWarehouseStock();
 
   return () => controller.abort();
-}, []);
+}, [getAccessToken]);
  
   
 useEffect(() => {
@@ -189,9 +191,9 @@ useEffect(() => {
     setReplenishmentError(null);
 
     try {
-      const response = await fetch(
-        `${INVENTORY_API_URL}/replenishment?locationCode=CENTRAL_WAREHOUSE`,
-        { signal: controller.signal }
+      const response = await inventoryFetch(
+        "/replenishment?locationCode=CENTRAL_WAREHOUSE",
+        { signal: controller.signal, getAccessToken }
       );
 
       if (!response.ok) {
@@ -223,7 +225,7 @@ useEffect(() => {
   loadReplenishment();
 
   return () => controller.abort();
-}, [activeTab]);
+}, [activeTab, getAccessToken]);
 
 
   const [search, setSearch] = useState("");

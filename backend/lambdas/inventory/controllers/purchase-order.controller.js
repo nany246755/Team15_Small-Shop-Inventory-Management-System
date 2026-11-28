@@ -1,8 +1,31 @@
-import { createPurchaseOrder, } from "../services/purchase-order.service.js";
 import {
+  createPurchaseOrder,
   getSupplierCatalog,
+  getSupplierProducts,
   getPurchaseOrderOverview,
 } from "../services/purchase-order.service.js";
+
+function requireOwner(req, res) {
+  if (!req.auth?.userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return false;
+  }
+
+  if (req.auth.role !== "OWNER") {
+    res.status(403).json({ error: "Owner access required" });
+    return false;
+  }
+
+  return true;
+}
+
+function handleError(error, res, next) {
+  if (error.statusCode) {
+    return res.status(error.statusCode).json({ error: error.message });
+  }
+
+  return next(error);
+}
 
 export async function getSuppliers(req, res, next) {
   try {
@@ -11,6 +34,16 @@ export async function getSuppliers(req, res, next) {
     return res.status(200).json(result);
   } catch (error) {
     next(error);
+  }
+}
+
+export async function getProductsForSupplier(req, res, next) {
+  if (!requireOwner(req, res)) return;
+
+  try {
+    return res.json(await getSupplierProducts(req.params.supplierId));
+  } catch (error) {
+    return handleError(error, res, next);
   }
 }
 
@@ -39,36 +72,16 @@ export async function getPurchaseOrders(req, res, next) {
 }
 
 export async function postPurchaseOrder(req, res, next) {
+  if (!requireOwner(req, res)) return;
+
   try {
-    // Populated only by trusted authentication middleware.
-    const userId = req.auth?.userId;
-    const role = req.auth?.role;
-
-    if (!userId) {
-      return res.status(401).json({
-        error: "Authentication required",
-      });
-    }
-
-    if (role !== "OWNER") {
-      return res.status(403).json({
-        error: "Owner access required",
-      });
-    }
-
     const result = await createPurchaseOrder(
       req.body,
-      userId
+      req.auth.userId
     );
 
     return res.status(201).json(result);
   } catch (error) {
-    if (error.statusCode) {
-      return res.status(error.statusCode).json({
-        error: error.message,
-      });
-    }
-
-    next(error);
+    return handleError(error, res, next);
   }
 }

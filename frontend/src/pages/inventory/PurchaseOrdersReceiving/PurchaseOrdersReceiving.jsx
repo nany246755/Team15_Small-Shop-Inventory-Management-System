@@ -1,8 +1,10 @@
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useAuth } from "../../../hooks/useAuth.js";
-import { INVENTORY_API_URL, reviewPurchaseOrder } from "../../../services/inventoryApi.js";
+import { reviewPurchaseOrder } from "../../../services/inventoryApi.js";
+import { inventoryFetch } from "../../../services/inventoryFetch.js";
+import CreatePurchaseOrderDialog from "./CreatePurchaseOrderDialog.jsx";
 import "../WarehouseInventoryReorder/inventory-theme.css";
 
 const BRANCH_CODE = "CENTRAL_WAREHOUSE";
@@ -103,6 +105,7 @@ function PurchaseOrderReview({ orderId, getAccessToken, onReviewed }) {
 
 export default function PurchaseOrdersReceiving() {
   const { user, getAccessToken } = useAuth();
+  const isOwner = user?.role === "OWNER";
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState("orders");
   const [suppliers, setSuppliers] = useState([]);
@@ -113,50 +116,65 @@ export default function PurchaseOrdersReceiving() {
   const [search, setSearch] = useState("");
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [reviewNotice, setReviewNotice] = useState("");
-  const latestLoad = useRef(0);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [draftCreated, setDraftCreated] = useState(false);
+  const [reload, setReload] = useState(0);
   const status = ORDER_STATUSES.find((value) => value === params.get("status")) ?? "ALL";
   const selectedOrder = orders.find((order) => order.id === selectedOrderId);
 
-  async function loadData() {
-    const request = ++latestLoad.current;
-    setLoading(true);
-    setError("");
+  useEffect(() => {
+    const controller = new AbortController();
 
-    try {
-      const [supplierResponse, orderResponse] =
-        await Promise.all([
-          fetch(`${INVENTORY_API_URL}/suppliers`),
-          fetch(
-            `${INVENTORY_API_URL}/purchase-orders?branchCode=${BRANCH_CODE}`
-          ),
+    async function loadData() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const options = { getAccessToken, signal: controller.signal };
+        const [supplierResponse, orderResponse] = await Promise.all([
+          inventoryFetch("/suppliers", options),
+          inventoryFetch(`/purchase-orders?branchCode=${BRANCH_CODE}`, options),
         ]);
 
-      if (!supplierResponse.ok || !orderResponse.ok) {
-        throw new Error(
-          `API error: suppliers ${supplierResponse.status}, orders ${orderResponse.status}`
-        );
+        if (!supplierResponse.ok || !orderResponse.ok) {
+          throw new Error(
+            `API error: suppliers ${supplierResponse.status}, orders ${orderResponse.status}`
+          );
+        }
+
+        const [supplierData, orderData] = await Promise.all([
+          supplierResponse.json(),
+          orderResponse.json(),
+        ]);
+
+        if (!controller.signal.aborted) {
+          setSuppliers(supplierData.suppliers || []);
+          setOrders(orderData.purchaseOrders || []);
+          setSummary(orderData.summary || {});
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err.message || "Unable to load purchase orders");
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
-
-      const supplierData = await supplierResponse.json();
-      const orderData = await orderResponse.json();
-      if (request !== latestLoad.current) return;
-
-      setSuppliers(supplierData.suppliers || []);
-      setOrders(orderData.purchaseOrders || []);
-      setSummary(orderData.summary || {});
-    } catch (err) {
-      if (request === latestLoad.current) setError(err.message || "Unable to load purchase orders");
-    } finally {
-      if (request === latestLoad.current) setLoading(false);
     }
+
+    loadData();
+    return () => controller.abort();
+  }, [getAccessToken, reload]);
+
+  function handleDraftCreated() {
+    setCreateOpen(false);
+    setDraftCreated(true);
+    setSearch("");
+    updateStatusFilter("ALL");
+    setSelectedOrderId(null);
+    setReload((value) => value + 1);
   }
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
   function updateStatusFilter(value) {
-    setParams((next) => {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
       if (value === "ALL") next.delete("status");
       else next.set("status", value);
       return next;
@@ -166,7 +184,7 @@ export default function PurchaseOrdersReceiving() {
   function orderReviewed(result) {
     setOrders((current) => current.map((order) => order.id === result.id ? { ...order, status: result.status } : order));
     setReviewNotice(`Purchase order ${result.status.toLowerCase()}.`);
-    loadData();
+    setReload((value) => value + 1);
   }
 
   const filteredOrders = orders.filter((order) => {
@@ -230,7 +248,7 @@ export default function PurchaseOrdersReceiving() {
   type="button"
   className="po-refresh"
   style={styles.button}
-  onClick={loadData}
+  onClick={() => setReload((value) => value + 1)}
   disabled={loading}
 >
   {loading ? "Loading..." : "Refresh"}
@@ -249,6 +267,12 @@ export default function PurchaseOrdersReceiving() {
           >
             {error}
           </div>
+        )}
+
+        {draftCreated && (
+          <p className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800" role="status">
+            Purchase order saved as a draft.
+          </p>
         )}
 
         <div
@@ -354,13 +378,14 @@ export default function PurchaseOrdersReceiving() {
 
               <button
                 type="button"
-                style={{
-                  ...styles.button,
-                  opacity: 0.55,
-                  cursor: "not-allowed",
+                className={isOwner ? "po-refresh" : undefined}
+                style={isOwner ? styles.button : { ...styles.button, opacity: 0.55, cursor: "not-allowed" }}
+                disabled={!isOwner}
+                title={isOwner ? undefined : "Owner access required"}
+                onClick={() => {
+                  setDraftCreated(false);
+                  setCreateOpen(true);
                 }}
-                disabled
-                title="Available after authentication integration"
               >
                 + Create Purchase Order
               </button>
@@ -600,6 +625,9 @@ export default function PurchaseOrdersReceiving() {
               <strong>Status:</strong>{" "}
               {selectedOrder.status}
             </p>
+            {selectedOrder.expectedDeliveryDate && (
+              <p><strong>Expected delivery:</strong> {formatDate(selectedOrder.expectedDeliveryDate)}</p>
+            )}
 
             <div style={{ overflowX: "auto" }}>
               <table style={styles.table}>
@@ -641,6 +669,18 @@ export default function PurchaseOrdersReceiving() {
               <PurchaseOrderReview key={selectedOrder.id} orderId={selectedOrder.id} getAccessToken={getAccessToken} onReviewed={orderReviewed} />
             )}
           </section>
+        )}
+
+        {createOpen && isOwner && (
+          <CreatePurchaseOrderDialog
+            suppliers={suppliers}
+            loadingSuppliers={loading}
+            loadError={error}
+            branchCode={BRANCH_CODE}
+            getAccessToken={getAccessToken}
+            onClose={() => setCreateOpen(false)}
+            onCreated={handleDraftCreated}
+          />
         )}
       </main>
     </div>

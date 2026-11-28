@@ -137,10 +137,10 @@ export function DashboardBarChart({ labels, values }) {
   return (
     <div className="p-5 sm:p-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-        <div><p className="text-xs font-semibold text-brand-muted">Sales revenue trend</p><p className="mt-1 text-xl font-extrabold text-brand-navy">{moneyEGP(values.reduce((total, value) => total + value, 0))}</p></div>
-        <DashboardBadge tone="blue">Sample EGP totals</DashboardBadge>
+        <div><p className="text-xs font-semibold text-brand-muted">Net sales in this period</p><p className="mt-1 text-xl font-extrabold text-brand-navy">{moneyEGP(values.reduce((total, value) => total + value, 0))}</p></div>
+        <DashboardBadge tone="blue">EGP · after returns</DashboardBadge>
       </div>
-      <div className="grid h-56 items-end gap-2 sm:gap-3" style={{ gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))` }} role="img" aria-label={`Sample revenue: ${labels.map((label, index) => `${label}: ${formatted[index]}`).join(", ")}`}>
+      <div className="grid h-56 items-end gap-2 sm:gap-3" style={{ gridTemplateColumns: `repeat(${values.length}, minmax(0, 1fr))` }} role="img" aria-label={`Net sales: ${labels.map((label, index) => `${label}: ${formatted[index]}`).join(", ")}`}>
         {values.map((value, index) => (
           <div className="group flex h-full min-w-0 flex-col items-center justify-end gap-2" key={`${labels[index]}-${index}`}>
             <div className="relative flex w-full max-w-[62px] flex-1 items-end">
@@ -151,7 +151,6 @@ export function DashboardBarChart({ labels, values }) {
           </div>
         ))}
       </div>
-      <p className="mt-3 text-[11px] leading-5 text-brand-muted">Illustrative trend only. The backend will supply time-bucketed sales after integration.</p>
     </div>
   );
 }

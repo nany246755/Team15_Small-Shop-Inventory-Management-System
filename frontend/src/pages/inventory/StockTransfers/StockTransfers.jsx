@@ -16,7 +16,7 @@ import {
 
 import "../WarehouseInventoryReorder/inventory-theme.css";
 import { useAuth } from "../../../hooks/useAuth.js";
-import { INVENTORY_API_URL } from "../../../services/inventoryApi.js";
+import { inventoryFetch } from "../../../services/inventoryFetch.js";
 import NewTransferForm from "./NewTransferForm.jsx";
 import TransferActions from "./TransferActions.jsx";
 import { createTransferApi } from "./transferApi.js";
@@ -126,9 +126,9 @@ export default function StockTransfers() {
       setError("");
 
       try {
-        const response = await fetch(
-          `${INVENTORY_API_URL}/stock-transfers`,
-          { signal: controller.signal }
+        const response = await inventoryFetch(
+          "/stock-transfers",
+          { signal: controller.signal, getAccessToken }
         );
 
         if (!response.ok) {
@@ -160,7 +160,7 @@ export default function StockTransfers() {
     loadTransfers();
 
     return () => controller.abort();
-  }, [reload]);
+  }, [reload, getAccessToken]);
 
   const transfers = data.transfers.filter((transfer) => {
     const term = search.trim().toLowerCase();

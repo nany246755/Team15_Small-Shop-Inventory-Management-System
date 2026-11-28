@@ -1,6 +1,10 @@
-import { parseMonthQuery, parseTrendsQuery } from '../models/report.js';
+import { parseDashboardQuery, parseMonthQuery, parseTrendsQuery } from '../models/report.js';
 
 export const createReportController = (service) => ({
+  async dashboard(req, res) {
+    res.json(await service.dashboard(parseDashboardQuery(req.query)));
+  },
+
   async overview(req, res) {
     res.json(await service.overview(parseMonthQuery(req.query)));
   },

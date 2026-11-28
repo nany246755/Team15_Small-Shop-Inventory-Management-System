@@ -1,5 +1,5 @@
 
-import { pool } from "../config/database.js";
+import { pool, query } from "../config/database.js";
 
 function httpError(message, statusCode = 400) {
   const error = new Error(message);
@@ -86,6 +86,25 @@ async function recordAudit(
 // =============================================
 // Create physical stock count
 // =============================================
+
+export async function findCountableProducts(branchCode) {
+  const result = await query(
+    `
+    SELECT p.id, p.sku, p.name, bs.on_hand AS "expectedQty"
+    FROM branch_stock_balances bs
+    JOIN branches b ON b.id = bs.branch_id
+    JOIN products p ON p.id = bs.product_id
+    WHERE b.code = $1
+      AND b.active = TRUE
+      AND b.location_type IN ('WAREHOUSE', 'SHOP')
+      AND p.active = TRUE
+    ORDER BY p.name, p.sku
+    `,
+    [branchCode]
+  );
+
+  return result.rows;
+}
 
 export async function insertStockCount({
   branchCode,

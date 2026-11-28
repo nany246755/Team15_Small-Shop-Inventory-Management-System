@@ -19,6 +19,23 @@ export async function findSuppliers() {
   return result.rows;
 }
 
+export async function findSupplierProducts(supplierId) {
+  const result = await query(
+    `
+    SELECT p.id, p.sku, p.name, sp.min_order_qty AS "minOrderQty"
+    FROM supplier_products sp
+    JOIN products p ON p.id = sp.product_id
+    WHERE sp.supplier_id = $1
+      AND sp.active = TRUE
+      AND p.active = TRUE
+    ORDER BY p.name, p.sku
+    `,
+    [supplierId]
+  );
+
+  return result.rows;
+}
+
 export async function findPurchaseOrders(branchCode) {
   const result = await query(
     `

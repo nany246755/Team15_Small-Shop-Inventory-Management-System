@@ -15,9 +15,10 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
-import { INVENTORY_API_URL } from "../../../services/inventoryApi.js";
-
 import "./StockCountsAudit.css";
+import NewStockCountDialog from "./NewStockCountDialog.jsx";
+import { useAuth } from "../../../hooks/useAuth.js";
+import { inventoryFetch } from "../../../services/inventoryFetch.js";
 
 const EMPTY_DATA = {
   summary: {},
@@ -124,6 +125,7 @@ function matchesSearch(record, search) {
 }
 
 export default function StockCountsAudit() {
+  const { getAccessToken } = useAuth();
   const [data, setData] = useState(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -133,6 +135,8 @@ export default function StockCountsAudit() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [countDialogOpen, setCountDialogOpen] = useState(false);
+  const [countSubmitted, setCountSubmitted] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -147,9 +151,9 @@ export default function StockCountsAudit() {
             ? ""
             : `?branchCode=${encodeURIComponent(branchCode)}`;
 
-        const response = await fetch(
-          `${INVENTORY_API_URL}/stock-counts/overview${query}`,
-          { signal: controller.signal }
+        const response = await inventoryFetch(
+          `/stock-counts/overview${query}`,
+          { signal: controller.signal, getAccessToken }
         );
 
         if (!response.ok) {
@@ -200,7 +204,7 @@ export default function StockCountsAudit() {
     loadOverview();
 
     return () => controller.abort();
-  }, [branchCode, refreshKey]);
+  }, [branchCode, refreshKey, getAccessToken]);
 
   const summary = data.summary;
 
@@ -265,6 +269,16 @@ export default function StockCountsAudit() {
 
   const visibleRows = tabData[activeTab] || [];
 
+  function handleCountSubmitted(submittedBranchCode) {
+    setCountDialogOpen(false);
+    setCountSubmitted(true);
+    setActiveTab("counts");
+    setStatusFilter("ALL");
+    setSearch("");
+    if (branchCode !== "ALL") setBranchCode(submittedBranchCode);
+    setRefreshKey((value) => value + 1);
+  }
+
   return (
     <div className="sca-screen">
       <main className="sca-container sca-main">
@@ -300,6 +314,10 @@ export default function StockCountsAudit() {
           </div>
         )}
 
+        {countSubmitted && (
+          <p className="sca-success" role="status">Stock count submitted for review.</p>
+        )}
+
         <section className="sca-metrics">
           {metrics.map((metric) => {
             const Icon = metric.icon;
@@ -329,8 +347,7 @@ export default function StockCountsAudit() {
             <strong>Inventory control & audit trail</strong>
             <p>
               Physical counts are compared with expected
-              quantities. Stock-count submission and approval
-              will require authenticated access.
+              quantities. Submitted counts are saved for review.
             </p>
           </div>
         </section>
@@ -389,8 +406,10 @@ export default function StockCountsAudit() {
           <button
             type="button"
             className="sca-create"
-            disabled
-            title="Requires Cognito authentication integration"
+            onClick={() => {
+              setCountSubmitted(false);
+              setCountDialogOpen(true);
+            }}
           >
             <Plus size={17} />
             New Stock Count
@@ -668,11 +687,17 @@ export default function StockCountsAudit() {
           )}
         </section>
 
-        <div className="sca-footer">
-          <ShieldCheck size={16} />
-          Inventory history is read-only until authenticated
-          stock-count workflows are connected.
-        </div>
+        {countDialogOpen && (
+          <NewStockCountDialog
+            locations={data.locations}
+            locationsLoading={loading}
+            locationsError={error}
+            initialBranchCode={data.locations.some((location) => location.code === branchCode) ? branchCode : ""}
+            getAccessToken={getAccessToken}
+            onDismiss={() => setCountDialogOpen(false)}
+            onSubmitted={handleCountSubmitted}
+          />
+        )}
       </main>
     </div>
   );
