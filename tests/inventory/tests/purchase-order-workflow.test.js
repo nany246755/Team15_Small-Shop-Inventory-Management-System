@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   validateOrderAction,
   validateReceivingInput,
-} from "../services/purchase-order-workflow.service.js";
+} from "../../../backend/lambdas/inventory/services/purchase-order-workflow.service.js";
 
 const orderId =
   "00000000-0000-4000-8000-000000000001";

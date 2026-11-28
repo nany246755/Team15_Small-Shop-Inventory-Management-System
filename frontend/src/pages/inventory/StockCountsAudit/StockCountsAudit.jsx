@@ -15,7 +15,6 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
-
 import "./StockCountsAudit.css";
 import NewStockCountDialog from "./NewStockCountDialog.jsx";
 import { useAuth } from "../../../hooks/useAuth.js";

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import { usePricingAccess } from "../../../context/PricingAccessContext.jsx";
 import { makePricingApi } from "../../../services/pricingApi.js";
+import Modal from "../../sales/shared/Modal.jsx";
 import {
   formatMoneyCents, marginPercent, minimumPriceCents,
   parseMargin, parseMoneyCents, parseUnitCostTenThousandths
@@ -52,6 +53,8 @@ export default function ProductDetailsPricing() {
   const [savedBatch, setSavedBatch] = useState(null);
   const [working, setWorking] = useState(false);
   const [ruleWorking, setRuleWorking] = useState(false);
+  const [pendingRule, setPendingRule] = useState(null);
+  const [ruleError, setRuleError] = useState("");
   const [message, setMessage] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
 
@@ -99,6 +102,7 @@ export default function ProductDetailsPricing() {
     setDemoTarget("");
     setReason("");
     setMessage("");
+    setRuleError("");
   }, [selectedId, selected?.selling_price]);
 
   const matches = useMemo(() => {
@@ -218,26 +222,37 @@ export default function ProductDetailsPricing() {
     }
   }
 
-  async function saveCategoryRule() {
+  function confirmCategoryRule() {
     if (!isOwner || !selected || ruleWorking) return;
     const minimum = parseMargin(ruleMinDraft);
     const target = parseMargin(ruleTargetDraft);
-    if (minimum === null || target === null || target < minimum) {
-      setPricingError("Margins must be between 0 and 99.99%, with target greater than or equal to minimum.");
-      return;
-    }
-    if (!window.confirm(`Update the pricing rule for ALL ${selected.category} products? Existing proposals will need revalidation.`)) return;
+    setRuleError("");
+    setPendingRule({
+      category: selected.category,
+      minimum: ruleMinDraft.trim(),
+      target: ruleTargetDraft.trim(),
+      valid: minimum !== null && target !== null && target >= minimum
+    });
+  }
+
+  async function saveCategoryRule(event) {
+    event.preventDefault();
+    if (!isOwner || !pendingRule?.valid || ruleWorking) return;
+    const dialog = event.currentTarget.closest("dialog");
+    const { category, minimum, target } = pendingRule;
     setRuleWorking(true);
-    setPricingError("");
+    setRuleError("");
     try {
-      await api.setRule(selected.category, {
-        minimum_margin_percent: ruleMinDraft,
-        target_margin_percent: ruleTargetDraft
+      await api.setRule(category, {
+        minimum_margin_percent: minimum,
+        target_margin_percent: target
       });
-      setMessage(`Owner rule for ${selected.category} saved. Revalidate prices against the new policy.`);
-      refreshAll();
+      dialog.close();
+      setPendingRule(null);
+      setMessage(`Owner rule for ${category} saved. Revalidate prices against the new policy.`);
+      setRefreshKey((key) => key + 1);
     } catch (cause) {
-      setPricingError(cause.message);
+      setRuleError(cause.message);
     } finally {
       setRuleWorking(false);
     }
@@ -253,7 +268,7 @@ export default function ProductDetailsPricing() {
           : "Inspect products, check recorded costs and category margins, and prepare prices for Owner approval."}
         onRefresh={refreshAll} loading={loading || pricingLoading}
       />
-      {!authenticated && <PricingPreviewNotice authenticated={false} />}
+      {!authenticated && <PricingPreviewNotice />}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Pricing overview">
         <PricingStat label="Active products" value={loading || error ? "—" : products.length} accent="border-l-brand-blue" />
@@ -556,7 +571,7 @@ export default function ProductDetailsPricing() {
                             </label>
                           </div>
                           <p className="text-xs leading-5 text-brand-muted">This changes pricing policy for <strong>all {selected.category} products</strong>, not just {selected.name}. Existing proposals will require revalidation.</p>
-                          <button type="button" onClick={saveCategoryRule} disabled={ruleWorking || working}
+                          <button type="button" onClick={confirmCategoryRule} disabled={ruleWorking || working} aria-haspopup="dialog"
                             className="rounded-lg bg-brand-navy px-4 py-2 text-xs font-bold text-white disabled:opacity-40">
                             {ruleWorking ? "Saving..." : "Save category rule"}
                           </button>
@@ -618,6 +633,34 @@ export default function ProductDetailsPricing() {
         <ArrowRight size={13} /><span>{isOwner ? "approve or reject" : "submit for approval"}</span><ArrowRight size={13} /><span>{isOwner ? "apply approved prices" : "Owner applies prices"}</span>
         <TrendingUp size={15} className="ml-auto" /><Tags size={15} />
       </footer>
+      {isOwner && pendingRule && (
+        <Modal label="Save category rule" onClose={() => { setPendingRule(null); setRuleError(""); }}
+          onCancel={(event) => { if (ruleWorking) event.preventDefault(); }}>
+          <form onSubmit={saveCategoryRule} className="space-y-4 p-5 sm:p-6">
+            <h2 className="text-xl font-extrabold text-brand-navy">Save category rule</h2>
+            <p className="text-sm leading-6 text-brand-muted">
+              This updates the pricing rule for all <strong>{pendingRule.category}</strong> products. Existing proposals will need revalidation.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Detail label="Minimum gross margin" value={pendingRule.minimum ? `${pendingRule.minimum}%` : "—"} />
+              <Detail label="Target gross margin" value={pendingRule.target ? `${pendingRule.target}%` : "—"} />
+            </div>
+            {!pendingRule.valid && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
+              Enter margins between 0 and 99.99%. The target must be at least the minimum.
+            </p>}
+            {ruleError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{ruleError}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={ruleWorking} onClick={(event) => event.currentTarget.closest("dialog").close()}
+                className="rounded-lg border border-brand-border px-4 py-2 text-sm font-bold text-brand-navy hover:bg-slate-50 disabled:opacity-40">
+                {pendingRule.valid ? "Cancel" : "Edit margins"}
+              </button>
+              <button type="submit" disabled={ruleWorking || !pendingRule.valid} className="rounded-lg bg-brand-navy px-4 py-2 text-sm font-bold text-white disabled:opacity-40">
+                {ruleWorking ? "Saving…" : "Save rule"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </main>
   );
 }

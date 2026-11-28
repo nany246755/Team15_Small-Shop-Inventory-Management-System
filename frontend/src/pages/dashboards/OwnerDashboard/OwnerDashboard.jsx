@@ -48,7 +48,7 @@ export default function OwnerDashboard() {
 
   return (
     <main className="space-y-6 text-brand-ink">
-      <DashboardProductStatusNotice status={products.status} error={products.error} owner />
+      {products.status !== "live" && <DashboardProductStatusNotice status={products.status} error={products.error} owner />}
       <DashboardHeader
         label="Owner dashboard"
         title="Your business, at a glance."

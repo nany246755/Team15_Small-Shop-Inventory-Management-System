@@ -252,7 +252,7 @@ export default function SettingsUserManagement() {
 
   return (
     <main className="space-y-6 text-brand-ink">
-      {live ? <div role="status" className="rounded-2xl border border-teal-200 bg-teal-50 p-4 text-sm font-bold text-teal-900">Live Owner administration · Users, active shops and business settings come from Neon. Role changes and business-name updates are audited. Staff invitations remain disabled until Cognito provisioning is ready.</div> : <OwnerPreviewNotice>The team records and example.com emails below are fictional. Staff invitations, Cognito accounts, permissions and shop assignments will require authenticated Owner APIs and Neon integration.</OwnerPreviewNotice>}
+      {!live && <OwnerPreviewNotice>The team records and example.com emails below are fictional. Staff invitations, Cognito accounts, permissions and shop assignments will require authenticated Owner APIs and Neon integration.</OwnerPreviewNotice>}
       <DashboardHeading eyebrow="Owner workspace / administration" title="Your team, your control." description="Organize staff access by role and shop, and review the business policies that keep every branch working consistently." role="Owner">
         <Link to="/dashboard/owner" className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-white/90 px-4 py-3 text-xs font-bold text-brand-navy hover:bg-white"><ArrowLeft size={15} /> Owner dashboard</Link>
       </DashboardHeading>

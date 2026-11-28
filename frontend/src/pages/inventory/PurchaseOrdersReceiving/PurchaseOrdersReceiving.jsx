@@ -1,11 +1,14 @@
 
 import { useEffect, useState } from "react";
-import "../WarehouseInventoryReorder/inventory-theme.css";
+import { useSearchParams } from "react-router";
 import { useAuth } from "../../../hooks/useAuth.js";
+import { reviewPurchaseOrder } from "../../../services/inventoryApi.js";
 import { inventoryFetch } from "../../../services/inventoryFetch.js";
 import CreatePurchaseOrderDialog from "./CreatePurchaseOrderDialog.jsx";
+import "../WarehouseInventoryReorder/inventory-theme.css";
 
 const BRANCH_CODE = "CENTRAL_WAREHOUSE";
+const ORDER_STATUSES = ["ALL", "DRAFT", "SUBMITTED", "APPROVED", "PLACED", "PARTIAL", "RECEIVED", "REJECTED", "CANCELLED"];
 
 const styles = {
   page: {
@@ -65,9 +68,45 @@ function formatMoney(value) {
   return Number(value || 0).toFixed(2);
 }
 
+function PurchaseOrderReview({ orderId, getAccessToken, onReviewed }) {
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function decide(action) {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const result = await reviewPurchaseOrder(getAccessToken, orderId, action, action === "reject" ? reason.trim() : "");
+      onReviewed(result);
+    } catch (problem) {
+      setError(problem.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mt-5 grid gap-3 border-t border-brand-border pt-4">
+      <label className="grid max-w-md gap-1.5 text-sm font-semibold">
+        Rejection reason
+        <textarea rows={2} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)}
+          disabled={saving} className="rounded-lg border border-brand-border px-3 py-2 font-normal" />
+      </label>
+      {error && <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={saving} onClick={() => decide("approve")} className="shop-refresh-button">Approve purchase order</button>
+        <button type="button" disabled={saving || !reason.trim()} onClick={() => decide("reject")} className="rounded-lg border border-rose-200 px-3 py-2 text-sm font-semibold text-rose-700 disabled:opacity-50">Reject purchase order</button>
+      </div>
+    </div>
+  );
+}
+
 export default function PurchaseOrdersReceiving() {
   const { user, getAccessToken } = useAuth();
   const isOwner = user?.role === "OWNER";
+  const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState("orders");
   const [suppliers, setSuppliers] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -75,11 +114,13 @@ export default function PurchaseOrdersReceiving() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("ALL");
-  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [reviewNotice, setReviewNotice] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [draftCreated, setDraftCreated] = useState(false);
   const [reload, setReload] = useState(0);
+  const status = ORDER_STATUSES.find((value) => value === params.get("status")) ?? "ALL";
+  const selectedOrder = orders.find((order) => order.id === selectedOrderId);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -126,8 +167,23 @@ export default function PurchaseOrdersReceiving() {
     setCreateOpen(false);
     setDraftCreated(true);
     setSearch("");
-    setStatus("ALL");
-    setSelectedOrder(null);
+    updateStatusFilter("ALL");
+    setSelectedOrderId(null);
+    setReload((value) => value + 1);
+  }
+
+  function updateStatusFilter(value) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value === "ALL") next.delete("status");
+      else next.set("status", value);
+      return next;
+    }, { replace: true });
+  }
+
+  function orderReviewed(result) {
+    setOrders((current) => current.map((order) => order.id === result.id ? { ...order, status: result.status } : order));
+    setReviewNotice(`Purchase order ${result.status.toLowerCase()}.`);
     setReload((value) => value + 1);
   }
 
@@ -308,22 +364,10 @@ export default function PurchaseOrdersReceiving() {
               <select
                 aria-label="Filter order status"
                 value={status}
-                onChange={(event) =>
-                  setStatus(event.target.value)
-                }
+                onChange={(event) => updateStatusFilter(event.target.value)}
                 style={styles.button}
               >
-                {[
-                  "ALL",
-                  "DRAFT",
-                  "SUBMITTED",
-                  "APPROVED",
-                  "PLACED",
-                  "PARTIAL",
-                  "RECEIVED",
-                  "REJECTED",
-                  "CANCELLED",
-                ].map((value) => (
+                {ORDER_STATUSES.map((value) => (
                   <option key={value} value={value}>
                     {value === "ALL"
                       ? "All Statuses"
@@ -364,12 +408,12 @@ export default function PurchaseOrdersReceiving() {
                 >
                   <div style={{ fontSize: 36 }}>📦</div>
                   <h3 style={{ color: "#14213d" }}>
-                    No purchase orders found
+                    {status === "SUBMITTED" ? "No submitted purchase orders match your filters" : "No purchase orders found"}
                   </h3>
-                  <p>
+                  {status !== "SUBMITTED" && <p>
                     Purchase orders will appear here when
                     they are created.
-                  </p>
+                  </p>}
                 </div>
               ) : (
                 <div style={{ overflowX: "auto" }}>
@@ -421,7 +465,7 @@ export default function PurchaseOrdersReceiving() {
                               type="button"
                               style={styles.button}
                               onClick={() =>
-                                setSelectedOrder(order)
+                                setSelectedOrderId(order.id)
                               }
                             >
                               View
@@ -525,7 +569,7 @@ export default function PurchaseOrdersReceiving() {
                     <button
                       type="button"
                       style={styles.button}
-                      onClick={() => setSelectedOrder(order)}
+                      onClick={() => setSelectedOrderId(order.id)}
                     >
                       View Receiving Progress
                     </button>
@@ -542,6 +586,8 @@ export default function PurchaseOrdersReceiving() {
             </div>
           </div>
         )}
+
+        {reviewNotice && <p role="status" className="mt-4 rounded-xl bg-teal-50 p-3 text-sm font-semibold text-teal-900">{reviewNotice}</p>}
 
         {selectedOrder && (
           <section
@@ -562,7 +608,7 @@ export default function PurchaseOrdersReceiving() {
               <button
                 type="button"
                 style={styles.button}
-                onClick={() => setSelectedOrder(null)}
+                onClick={() => setSelectedOrderId(null)}
               >
                 Close
               </button>
@@ -619,6 +665,9 @@ export default function PurchaseOrdersReceiving() {
                 </tbody>
               </table>
             </div>
+            {user?.role === "OWNER" && selectedOrder.status === "SUBMITTED" && (
+              <PurchaseOrderReview key={selectedOrder.id} orderId={selectedOrder.id} getAccessToken={getAccessToken} onReviewed={orderReviewed} />
+            )}
           </section>
         )}
 

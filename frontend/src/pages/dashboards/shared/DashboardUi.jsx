@@ -1,4 +1,4 @@
-import { ArrowRight, CircleAlert, DatabaseZap, FlaskConical, LockKeyhole, TrendingUp } from "lucide-react";
+import { ArrowRight, CircleAlert, DatabaseZap, FlaskConical, TrendingUp } from "lucide-react";
 import { Link } from "react-router";
 
 export const moneyEGP = (value) => `EGP ${Number(value ?? 0).toLocaleString("en-EG", {
@@ -18,8 +18,6 @@ export function DashboardPreviewNotice() {
   );
 }
 
-// Product-owned figures become live after Cognito sign-in. Do not claim that
-// inaccessible Inventory data is real just because the Products API is live.
 export function DashboardProductStatusNotice({ status, error, owner = false }) {
   if (status === "preview") return <DashboardPreviewNotice />;
   const loading = status === "loading";
@@ -36,12 +34,12 @@ export function DashboardProductStatusNotice({ status, error, owner = false }) {
       <Icon size={19} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div>
         <p className="font-bold">{live ? `${subject} · live from Neon` : loading ? `Loading ${subject.toLowerCase()} from Neon` : `${subject} unavailable`}</p>
-        <p className="mt-0.5 leading-5">
-          {status === "error" ? `${error || "The Products Lambda could not be reached."} Product figures are hidden until the connection works. ` : ""}
-          {owner
-            ? "Sales, stock, inventory and purchasing sections are still illustrative previews until the other Lambdas are connected."
-            : "Inventory stock and purchasing figures are withheld until their protected Lambda endpoints are integrated."}
-        </p>
+        {(owner || status === "error") && (
+          <p className="mt-0.5 leading-5">
+            {status === "error" ? `${error || "The Products Lambda could not be reached."} Product figures are hidden until the connection works. ` : ""}
+            {owner && "Sales, stock, inventory and purchasing sections are still illustrative previews until the other Lambdas are connected."}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -130,14 +128,6 @@ export function DashboardLink({ to, children, subtle = false }) {
       : "inline-flex items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-navy-light"}>
       {children} <ArrowRight size={15} aria-hidden="true" />
     </Link>
-  );
-}
-
-export function PendingModule({ children }) {
-  return (
-    <span className="inline-flex items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-500" title="This module is being implemented by another teammate">
-      <LockKeyhole size={14} aria-hidden="true" /> {children} · coming soon
-    </span>
   );
 }
 

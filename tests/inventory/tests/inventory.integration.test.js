@@ -8,6 +8,11 @@ const BASE_URL =
 
 const LOCATION = "CENTRAL_WAREHOUSE";
 
+test("Product Manager Inventory summary requires authentication", async () => {
+  const response = await fetch(`${BASE_URL}/api/inventory/dashboard/product-manager`);
+  assert.equal(response.status, 401);
+});
+
 // TEST 1 — Backend health
 test("Inventory backend health check", async () => {
   const response = await fetch(`${BASE_URL}/health`);

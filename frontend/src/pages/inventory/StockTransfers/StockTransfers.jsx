@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Clock3,
   Package,
+  Plus,
   RefreshCw,
   Store,
   Truck,
@@ -15,10 +16,10 @@ import {
 
 import "../WarehouseInventoryReorder/inventory-theme.css";
 import { useAuth } from "../../../hooks/useAuth.js";
+import { inventoryFetch } from "../../../services/inventoryFetch.js";
 import NewTransferForm from "./NewTransferForm.jsx";
 import TransferActions from "./TransferActions.jsx";
 import { createTransferApi } from "./transferApi.js";
-import { inventoryFetch } from "../../../services/inventoryFetch.js";
 
 const palette = {
   midnight: "#14213D",
@@ -109,6 +110,8 @@ export default function StockTransfers() {
   const [search, setSearch] = useState("");
   const [kind, setKind] = useState("ALL");
   const [selected, setSelected] = useState(null);
+  const hasTransferLocations = data.locations.some(({ locationType }) => locationType === "WAREHOUSE") &&
+    data.locations.some(({ locationType }) => locationType === "SHOP");
 
   // After an action the list reloads; keep showing the same transfer with its new status.
   useEffect(() => {
@@ -267,12 +270,6 @@ export default function StockTransfers() {
           </div>
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
-            {isOwner && (
-              <button type="button" className="shop-refresh-button" onClick={() => setShowForm((shown) => !shown)}>
-                <ArrowRightLeft size={16} />
-                New transfer
-              </button>
-            )}
             <button
               type="button"
               className="shop-refresh-button"
@@ -284,15 +281,6 @@ export default function StockTransfers() {
             </button>
           </div>
         </div>
-
-        {isOwner && showForm && (
-          <NewTransferForm
-            api={transferApi}
-            locations={data.locations}
-            onCreated={() => { setShowForm(false); setReload((n) => n + 1); }}
-            onCancel={() => setShowForm(false)}
-          />
-        )}
 
         {error && (
           <div
@@ -505,24 +493,23 @@ export default function StockTransfers() {
             </option>
           </select>
 
-          <button
-            type="button"
-            disabled
-            title="Available after authenticated transfer creation is connected"
-            style={{
-              padding: "13px 17px",
-              borderRadius: 10,
-              background: "#FCA311",
-              color: "#14213D",
-              opacity: 0.55,
-              fontWeight: 700,
-              border: 0,
-              cursor: "not-allowed",
-            }}
-          >
-            + Create Transfer
-          </button>
+          {isOwner && (
+            <button type="button" className="shop-refresh-button" aria-haspopup="dialog" disabled={!hasTransferLocations}
+              onClick={() => setShowForm(true)}>
+              <Plus size={16} aria-hidden="true" />
+              Create Transfer
+            </button>
+          )}
         </div>
+
+        {isOwner && showForm && (
+          <NewTransferForm
+            api={transferApi}
+            locations={data.locations}
+            onCreated={() => { setShowForm(false); setReload((n) => n + 1); }}
+            onClose={() => setShowForm(false)}
+          />
+        )}
 
         <section
           style={{

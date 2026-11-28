@@ -5,8 +5,9 @@ import { test } from "node:test";
 test("authenticated Product Manager dashboard never renders sample Inventory or purchasing fixtures", () => {
   const source = readFileSync(new URL("../../frontend/src/pages/dashboards/ProductManagerDashboard/ProductManagerDashboard.jsx", import.meta.url), "utf8");
   assert.doesNotMatch(source, /DEMO_MANAGER_|getProductManagerSnapshot|sample stock alerts|sample orders in progress/);
-  assert.match(source, /Live inventory not connected yet/);
-  assert.match(source, /Awaiting protected Inventory API/);
+  assert.match(source, /products\.inventory/);
+  assert.match(source, /inventory\.lowStockCount \+ inventory\.outOfStockCount/);
+  assert.match(source, /inventory\?\.incomingOrders/);
   assert.match(source, /useProductDashboard\(\)/);
 });
 
