@@ -15,13 +15,9 @@ import {
   Search,
   ShieldCheck,
 } from "lucide-react";
+import { INVENTORY_API_URL } from "../../../services/inventoryApi.js";
 
 import "./StockCountsAudit.css";
-
-const API_BASE = (
-  import.meta.env.VITE_INVENTORY_API_BASE_URL ||
-  "http://localhost:4002"
-).replace(/\/$/, "");
 
 const EMPTY_DATA = {
   summary: {},
@@ -152,7 +148,7 @@ export default function StockCountsAudit() {
             : `?branchCode=${encodeURIComponent(branchCode)}`;
 
         const response = await fetch(
-          `${API_BASE}/api/inventory/stock-counts/overview${query}`,
+          `${INVENTORY_API_URL}/stock-counts/overview${query}`,
           { signal: controller.signal }
         );
 

@@ -1,4 +1,0 @@
-$kind: http-request
-url: "{{baseUrl}}/api/products/{{productId}}/archive"
-method: PATCH
-order: 6000

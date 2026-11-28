@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Store, Package, AlertTriangle, PackageX, Search, ClipboardList, Plus, X, ShieldAlert, RefreshCw, } from "lucide-react";
+import { INVENTORY_API_URL } from "../../../services/inventoryApi.js";
 import "../WarehouseInventoryReorder/inventory-theme.css";
 
 const LOCATION = "MAIN";
-const API_BASE = (import.meta.env.VITE_INVENTORY_API_BASE_URL ||
-  "http://localhost:4566/restapis/dfbb8af754/dev/_user_request_").replace(/\/$/, "");
 
 const statusStyles = {
   "In Stock": "bg-emerald-50 text-emerald-700",
@@ -51,7 +50,7 @@ export default function ShopInventoryRequests() {
       setLoading(true);
       setError("");
       try {
-        const res = await fetch(`${API_BASE}/api/inventory/shops/${LOCATION}/stock`, {
+        const res = await fetch(`${INVENTORY_API_URL}/shops/${LOCATION}/stock`, {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(`Shop Inventory API returned HTTP ${res.status}`);

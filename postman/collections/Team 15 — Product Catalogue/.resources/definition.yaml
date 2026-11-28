@@ -1,5 +1,0 @@
-$kind: collection
-description: Seven catalogue endpoints plus validation tests. Successful writes modify the connected Neon database. Use only in development.
-variables:
-  baseUrl: http://localhost:3001
-  productId: REPLACE_WITH_UUID_AFTER_CREATE

@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import warehouseRoutes from "./routes/warehouse.routes.js";
 import { attachSignedInUser } from "./middleware/attachSignedInUser.js";
+import { getProductManagerInventory } from "./controllers/product-manager-dashboard.controller.js";
 
 
 const app = express();
@@ -21,6 +22,8 @@ app.get("/health", (req, res) => {
     module: "inventory",
   });
 });
+
+app.get("/api/inventory/dashboard/product-manager", attachSignedInUser, getProductManagerInventory);
 
 // Do not expose unauthenticated demo endpoints in production.
 // Cognito authentication will be added before deployment.

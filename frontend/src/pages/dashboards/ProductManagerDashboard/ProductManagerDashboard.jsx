@@ -21,13 +21,16 @@ import {
   DashboardKpi,
   DashboardLink,
   DashboardPanel,
-  DashboardProductStatusNotice,
-  PendingModule
+  DashboardProductStatusNotice
 } from "../shared/DashboardUi.jsx";
 
 export default function ProductManagerDashboard() {
   const products = useProductDashboard();
   const catalogue = products.catalogue;
+  const { data: inventory, loading: inventoryLoading, error: inventoryError, updatedAt: inventoryUpdatedAt } = products.inventory;
+  const stockAlerts = inventory && inventory.lowStockCount + inventory.outOfStockCount;
+  const refreshing = products.status === "loading" || inventoryLoading;
+  const updatedAt = Math.max(products.updatedAt ?? 0, inventoryUpdatedAt ?? 0) || null;
 
   return (
     <main className="space-y-6 text-brand-ink">
@@ -37,16 +40,21 @@ export default function ProductManagerDashboard() {
         status={products.status}
         error={products.error}
       />
+      {inventoryError && (
+        <p role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3.5 text-sm text-rose-950">
+          Inventory and purchasing counts unavailable. {inventoryError}
+        </p>
+      )}
 
       {/* Dashboard header */}
       <DashboardHeader
         label="Product Manager dashboard"
         title="Keep every shelf ready."
-        description="Review live company-wide catalogue health and your own pricing tasks. Inventory and purchasing are separate protected services."
+        description="Review catalogue health, pricing tasks, stock shortages and incoming purchase orders across the business."
         role="Product Manager"
-        updatedAt={products.updatedAt}
+        updatedAt={refreshing ? null : updatedAt}
         lastRefreshAt={products.lastRefreshAt}
-        refreshing={products.status === "loading"}
+        refreshing={refreshing}
         onRefresh={products.refresh}
       />
 
@@ -57,9 +65,7 @@ export default function ProductManagerDashboard() {
         </p>
 
         <p className="mt-1 text-xs text-brand-muted">
-          Catalogue figures are company-wide. The Inventory Lambda
-          will supply location-scoped stock figures when its
-          authenticated read API is integrated.
+          Catalogue and purchase order counts are company-wide. Stock alerts count each affected product at each active location.
         </p>
       </div>
 
@@ -99,16 +105,20 @@ export default function ProductManagerDashboard() {
 
         <DashboardKpi
           title="Stock alerts"
-          value="—"
-          caption="Awaiting protected Inventory API · no sample counts"
+          value={stockAlerts ?? "—"}
+          caption={inventory
+            ? `${inventory.outOfStockCount} out of stock · all active locations`
+            : inventoryLoading ? "Loading stock alerts…" : "Stock alerts unavailable"}
           icon={TriangleAlert}
           accent="coral"
         />
 
         <DashboardKpi
           title="Incoming orders"
-          value="—"
-          caption="Awaiting protected Purchasing API · no sample counts"
+          value={inventory?.incomingOrders ?? "—"}
+          caption={inventory
+            ? "Placed and partially received orders · company-wide"
+            : inventoryLoading ? "Loading incoming orders…" : "Incoming orders unavailable"}
           icon={Truck}
           accent="teal"
         />
@@ -133,10 +143,6 @@ export default function ProductManagerDashboard() {
             </p>
           </div>
 
-          <DashboardBadge tone="blue">
-            3 product pages available
-          </DashboardBadge>
-
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2.5">
@@ -153,17 +159,17 @@ export default function ProductManagerDashboard() {
             Create repricing proposal
           </DashboardLink>
 
-          <PendingModule>
+          <DashboardLink to="/inventory/warehouse">
             Inventory & Reorder
-          </PendingModule>
+          </DashboardLink>
 
-          <PendingModule>
+          <DashboardLink to="/inventory/purchase-orders">
             Purchase Orders
-          </PendingModule>
+          </DashboardLink>
 
-          <PendingModule>
+          <DashboardLink to="/inventory/transfers">
             Stock Transfers
-          </PendingModule>
+          </DashboardLink>
 
         </div>
 
@@ -175,7 +181,7 @@ export default function ProductManagerDashboard() {
         {/* Stock watchlist */}
         <DashboardPanel
           title="Stock watchlist"
-          subtitle="Available when Inventory API reads are authenticated and integrated"
+          subtitle="Product availability and reorder recommendations"
           icon={Warehouse}
         >
 
@@ -187,19 +193,11 @@ export default function ProductManagerDashboard() {
               aria-hidden="true"
             />
 
-            <p className="text-sm font-bold text-brand-navy">
-              Live inventory not connected yet
-            </p>
-
             <p className="max-w-md text-sm text-brand-muted">
-              Stock balances and reorder alerts must come from the
-              Inventory Lambda. This dashboard does not substitute
-              sample shop quantities for Neon records.
+              Review product balances and reorder recommendations in Warehouse Inventory.
             </p>
 
-            <PendingModule>
-              Inventory & Reorder integration
-            </PendingModule>
+            <DashboardLink to="/inventory/warehouse" subtle>Open Warehouse Inventory</DashboardLink>
 
           </div>
 
@@ -264,18 +262,15 @@ export default function ProductManagerDashboard() {
               </div>
 
               <p className="mt-3 text-sm font-extrabold text-brand-navy">
-                Stock alerts unavailable
+                Review items at or below their reorder point
               </p>
 
               <p className="mt-1 text-xs leading-5 text-slate-600">
-                Await authenticated stock alerts from the Inventory
-                Lambda before reporting shortages.
+                Available stock excludes reserved units.
               </p>
 
               <div className="mt-3">
-                <PendingModule>
-                  Replenishment planning
-                </PendingModule>
+                <DashboardLink to="/inventory/warehouse" subtle>Replenishment planning</DashboardLink>
               </div>
 
             </div>
@@ -297,12 +292,11 @@ export default function ProductManagerDashboard() {
               </div>
 
               <p className="mt-3 text-sm font-extrabold text-brand-navy">
-                Receiving status unavailable
+                Review deliveries awaiting receipt
               </p>
 
               <p className="mt-1 text-xs leading-5 text-slate-600">
-                Receipt and moving-average cost updates belong to
-                the protected Inventory Lambda.
+                Check expected delivery dates and quantities on the purchase order.
               </p>
 
             </div>
@@ -390,7 +384,7 @@ export default function ProductManagerDashboard() {
         {/* Purchase and receiving pipeline */}
         <DashboardPanel
           title="Purchase & receiving pipeline"
-          subtitle="Live purchase orders require Inventory API integration"
+          subtitle="Purchase orders and delivery progress"
           icon={ClipboardList}
         >
 
@@ -402,19 +396,13 @@ export default function ProductManagerDashboard() {
               aria-hidden="true"
             />
 
-            <p className="text-sm font-bold text-brand-navy">
-              No connected purchase-order feed
-            </p>
-
             <p className="max-w-sm text-sm text-brand-muted">
-              Supplier names, order dates, and progress cannot be
-              shown until the Inventory team exposes a protected
-              read endpoint.
+              Review suppliers, delivery dates and received quantities in Purchase Orders.
             </p>
 
-            <PendingModule>
+            <DashboardLink to="/inventory/purchase-orders" subtle>
               Purchase Orders & Receiving
-            </PendingModule>
+            </DashboardLink>
 
           </div>
 

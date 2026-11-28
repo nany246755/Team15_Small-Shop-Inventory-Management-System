@@ -32,7 +32,7 @@ test('actions go to the Inventory backend with the sign-in token, and errors are
   await api.approve({ id: 't1' });
   await assert.rejects(api.dispatch({ id: 't1' }), /Insufficient available global stock/);
   await assert.rejects(api.complete({ id: 't1' }), /cannot be reached/);
-  assert.deepEqual(sent.map(({ url, method, auth }) => [url.replace('http://localhost:4002', ''), method, auth]), [
+  assert.deepEqual(sent.map(({ url, method, auth }) => [url, method, auth]), [
     ['/api/inventory/stock-transfers', 'POST', 'Bearer tok'],
     ['/api/inventory/stock-transfers/t1/review', 'PATCH', 'Bearer tok'],
     ['/api/inventory/stock-transfers/t1/dispatch', 'POST', 'Bearer tok'],

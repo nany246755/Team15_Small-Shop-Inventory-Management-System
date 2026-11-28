@@ -19,16 +19,14 @@ export function PricingPageHeader({ eyebrow, title, description, onRefresh, load
   );
 }
 
-export function PricingPreviewNotice({ authenticated = false }) {
+export function PricingPreviewNotice() {
   return (
-    <section role="status" className={`flex items-start gap-3 rounded-2xl border px-4 py-3.5 text-sm ${authenticated ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
+    <section role="status" className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3.5 text-sm text-amber-900">
       <FlaskConical size={19} className="mt-0.5 shrink-0" aria-hidden="true" />
       <div>
-        <p className="font-bold">{authenticated ? "Authenticated pricing workspace" : "Cognito connection pending — safe preview mode"}</p>
+        <p className="font-bold">Cognito connection pending — safe preview mode</p>
         <p className="mt-0.5">
-          {authenticated
-            ? "Pricing details, margins and approval status come from the protected backend. Drafts do not change product prices until an Owner applies an approved batch."
-            : "Your catalogue still loads normally. Demo calculations remain local; creating, submitting, approving or applying prices is disabled until the Cognito teammate provides a real access token."}
+          Your catalogue still loads normally. Demo calculations remain local; creating, submitting, approving or applying prices is disabled until the Cognito teammate provides a real access token.
         </p>
       </div>
     </section>

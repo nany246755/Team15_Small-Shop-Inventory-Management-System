@@ -273,7 +273,7 @@ export default function BulkRepricing() {
         description="Select priced products, simulate one adjustment across the group, and prepare an Owner approval proposal."
         onRefresh={() => { refresh(); setRefreshKey((key) => key + 1); }} loading={loading || loadingBatches}
       />
-      <PricingPreviewNotice authenticated={authenticated} />
+      {!authenticated && <PricingPreviewNotice />}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Batch pricing overview">
         <PricingStat label="Active products" value={loading || error ? "—" : products.length} accent="border-l-brand-blue" />

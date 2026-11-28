@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, BadgeCheck, CheckCircle2, Clock3, ClipboardCheck,
-  FileClock, LockKeyhole, RotateCcw, Search, ShieldCheck, Tags, X, XCircle
+  ArrowRight, BadgeCheck, CheckCircle2, Clock3, ClipboardCheck,
+  FileClock, RotateCcw, Search, ShieldCheck, Tags, Warehouse, X, XCircle
 } from "lucide-react";
 import { Link } from "react-router";
 import { usePricingAccess } from "../../../context/PricingAccessContext.jsx";
 import { makeOwnerApi } from "../../../services/ownerApi.js";
-import { DashboardHeading, DashboardPanel } from "../../dashboards/shared/DashboardUi.jsx";
+import { DashboardPanel } from "../../dashboards/shared/DashboardUi.jsx";
 import { PREVIEW_APPROVALS } from "../ownerPreviewData.js";
 import { decidePreviewApproval, filterPreviewApprovals, previewApprovalSummary } from "../ownerPreviewRules.js";
 import { mapOwnerApprovals, mapOwnerBatch, validateLiveReview } from "../ownerApiView.js";
@@ -20,6 +20,24 @@ const STATUS_TABS = [
   { id: "APPROVED", label: "Approved" },
   { id: "REJECTED", label: "Rejected" },
   { id: "APPLIED", label: "Applied" }
+];
+
+const RELATED_APPROVALS = [
+  {
+    title: "Stock & purchasing",
+    icon: Warehouse,
+    description: "Review submitted purchase orders and stock transfers.",
+    links: [
+      { to: "/inventory/purchase-orders?status=SUBMITTED", label: "Open purchase order approvals" },
+      { to: "/inventory/transfers", label: "Open stock transfers" }
+    ]
+  },
+  {
+    title: "Returns & sales",
+    icon: RotateCcw,
+    description: "Approve or reject customer returns sent by cashiers. Approving updates stock at once.",
+    links: [{ to: "/owner/returns", label: "Open return approvals" }]
+  }
 ];
 
 const primaryButton = "inline-flex items-center justify-center gap-2 rounded-xl bg-brand-navy px-4 py-3 text-sm font-bold text-white hover:bg-brand-navy-light disabled:cursor-not-allowed disabled:opacity-40";
@@ -159,10 +177,8 @@ export default function ApprovalsCenter() {
 
   return (
     <main className="space-y-6 text-brand-ink">
-      {live ? <div role="status" className="rounded-2xl border border-teal-200 bg-teal-50 p-4 text-sm font-bold text-teal-900">Live Owner workspace · Pricing approvals are read from Neon. Decisions and price applications are real, audited backend actions.</div> : <OwnerPreviewNotice>All request IDs, prices, costs and decisions are sample data. Actual review and application require an authenticated Owner and the pricing backend's validation and audit workflow.</OwnerPreviewNotice>}
-      <DashboardHeading eyebrow="Owner workspace / review & control" title="Every decision, in one place." description="Review pricing proposals, inspect margins and record Owner decisions. Other teams' approval workflows can join this center after integration." role="Owner">
-        <Link to="/dashboard/owner" className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-white/90 px-4 py-3 text-xs font-bold text-brand-navy hover:bg-white"><ArrowLeft size={15} /> Owner dashboard</Link>
-      </DashboardHeading>
+      <h1 className="sr-only">Approvals Center</h1>
+      {!live && <OwnerPreviewNotice>All request IDs, prices, costs and decisions are sample data. Actual review and application require an authenticated Owner and the pricing backend's validation and audit workflow.</OwnerPreviewNotice>}
 
       <section aria-label="Approval summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <OwnerStatCard icon={Clock3} color="amber" label="Pending review" value={summary.pending} note={`${live ? "Neon" : "Sample"} requests needing an Owner decision`} />
@@ -232,17 +248,16 @@ export default function ApprovalsCenter() {
         </DashboardPanel>
       </div>
 
-      <section className="grid gap-4 lg:grid-cols-3" aria-label="Future approval sources">
+      <section className="grid gap-4 lg:grid-cols-3" aria-label="Approval workflows">
         {[
-          ["Pricing approvals", "Products Lambda", live ? "Connected: read, review and apply repricing batches through protected endpoints." : "This page's planned live source: submitted repricing batches."],
-          ["Stock & purchasing", "Inventory Lambda", "Purchase, replenishment and stock-transfer workflows belong to Zeinab."],
-          ["Returns & sales", "Sales Lambda", "Approve or reject customer returns sent by cashiers. Approving updates stock at once."]
-        ].map(([title, owner, description], index) => <div key={title} className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm">
-          <div className="flex items-center gap-2"><span className={`rounded-lg p-2 ${index === 0 ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-400"}`}>{index === 0 ? <Tags size={18} /> : <LockKeyhole size={18} />}</span><p className="font-bold text-brand-navy">{title}</p></div>
-          <p className="mt-3 text-xs font-bold text-brand-blue">{owner}</p><p className="mt-2 text-xs leading-5 text-brand-muted">{description}</p>
-          {index === 2
-            ? <Link to="/owner/returns" className="mt-3 inline-block text-[11px] font-semibold text-brand-blue hover:underline">Open return approvals <ArrowRight size={12} className="inline" /></Link>
-            : <p className="mt-3 text-[11px] font-semibold text-slate-500">{index === 0 ? (live ? "Live integration" : "Frontend preview ready") : "Integration coming later"} <ArrowRight size={12} className="inline" /></p>}
+          { title: "Pricing approvals", icon: Tags, description: "Review price proposals in the queue above." },
+          ...RELATED_APPROVALS
+        ].map(({ title, icon: Icon, description, links }) => <div key={title} className="rounded-2xl border border-brand-border bg-white p-5 shadow-sm">
+          <div className="flex items-center gap-2"><span className="rounded-lg bg-blue-50 p-2 text-brand-blue"><Icon size={18} aria-hidden="true" /></span><h2 className="font-bold text-brand-navy">{title}</h2></div>
+          <p className="mt-2 text-xs leading-5 text-brand-muted">{description}</p>
+          {links && <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+            {links.map(({ to, label }) => <Link key={to} to={to} className="text-xs font-semibold text-brand-blue hover:underline">{label} <ArrowRight size={12} className="inline" aria-hidden="true" /></Link>)}
+          </div>}
         </div>)}
       </section>
 

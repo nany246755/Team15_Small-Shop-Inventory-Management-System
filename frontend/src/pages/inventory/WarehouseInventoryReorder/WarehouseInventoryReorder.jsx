@@ -1,12 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Warehouse, Package, AlertTriangle, PackageX, Search, ChevronDown, ChevronRight, X, TrendingUp, Truck, Clock, Info, } from "lucide-react";
+import { INVENTORY_API_URL } from "../../../services/inventoryApi.js";
 import "./inventory-theme.css";
-
-// The Floci API Gateway URL can be overridden in frontend/.env.local.
-const INVENTORY_API_BASE_URL = (
-  import.meta.env.VITE_INVENTORY_API_BASE_URL ||
-  "http://localhost:4566/restapis/dfbb8af754/dev/_user_request_"
-).replace(/\/$/, "");
 
 function getAvailable(product) {
   return product.onHand - product.reserved;
@@ -151,7 +146,7 @@ useEffect(() => {
       setError(null);
 
       const response = await fetch(
-        `${INVENTORY_API_BASE_URL}/api/inventory/locations/CENTRAL_WAREHOUSE/stock`,
+        `${INVENTORY_API_URL}/locations/CENTRAL_WAREHOUSE/stock`,
         { signal: controller.signal }
       );
 
@@ -195,7 +190,7 @@ useEffect(() => {
 
     try {
       const response = await fetch(
-        `${INVENTORY_API_BASE_URL}/api/inventory/replenishment?locationCode=CENTRAL_WAREHOUSE`,
+        `${INVENTORY_API_URL}/replenishment?locationCode=CENTRAL_WAREHOUSE`,
         { signal: controller.signal }
       );
 

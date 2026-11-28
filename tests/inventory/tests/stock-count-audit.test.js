@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import {
   validateAuditBranchCode,
-} from "../services/stock-count-audit.service.js";
+} from "../../../backend/lambdas/inventory/services/stock-count-audit.service.js";
 
 const BASE =
   process.env.INVENTORY_TEST_BASE_URL ||

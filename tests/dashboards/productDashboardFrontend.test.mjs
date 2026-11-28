@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { deriveProductDashboardView } from "../../frontend/src/pages/dashboards/shared/productDashboardView.js";
 import { makeProductDashboardApi } from "../../frontend/src/services/productDashboardApi.js";
+import { fetchProductManagerInventory } from "../../frontend/src/services/inventoryApi.js";
 
 const neon = {
   source: "neon",
@@ -104,4 +105,24 @@ test("missing Cognito access token prevents the HTTP request", async () => {
   globalThis.fetch = async () => { calls++; throw new Error("Unexpected fetch"); };
   await assert.rejects(() => makeProductDashboardApi(async () => null).summary(), /Sign in with Cognito/);
   assert.equal(calls, 0);
+});
+
+test("Inventory dashboard requests authenticated counts and preserves valid zeroes", async () => {
+  const summary = { lowStockCount: 0, outOfStockCount: 2, incomingOrders: 0 };
+  const signal = new AbortController().signal;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, "/api/inventory/dashboard/product-manager");
+    assert.equal(options.headers.Authorization, "Bearer manager-token");
+    assert.equal(options.signal, signal);
+    return { ok: true, json: async () => summary };
+  };
+  assert.deepEqual(await fetchProductManagerInventory(async () => "manager-token", signal), summary);
+});
+
+test("Inventory dashboard rejects unauthorized or incomplete results instead of inventing counts", async () => {
+  globalThis.fetch = async () => ({ ok: false, status: 403, json: async () => ({ error: "Access denied" }) });
+  await assert.rejects(fetchProductManagerInventory(async () => "token"), /Access denied/);
+
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ lowStockCount: 1 }) });
+  await assert.rejects(fetchProductManagerInventory(async () => "token"), /invalid dashboard summary/);
 });

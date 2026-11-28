@@ -1,7 +1,7 @@
+import { INVENTORY_API_URL } from "../../../services/inventoryApi.js";
+
 // Transfer actions on the Inventory backend, sent with the signed-in user's Cognito token.
 // The backend checks the token and allows only the Owner to create, approve, dispatch, receive and complete.
-const API_BASE = (import.meta.env?.VITE_INVENTORY_API_BASE_URL || "http://localhost:4002").replace(/\/$/, "");
-
 // What the Owner can do next at each step of a transfer.
 const NEXT = {
   DRAFT: ["approve", "reject"],
@@ -35,7 +35,7 @@ export function createTransferApi(getAccessToken, fetchImpl = (...args) => fetch
     const token = await getAccessToken();
     let response;
     try {
-      response = await fetchImpl(`${API_BASE}/api/inventory${path}`, {
+      response = await fetchImpl(`${INVENTORY_API_URL}${path}`, {
         method,
         headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(body !== undefined && { "Content-Type": "application/json" }) },
         body: body === undefined ? undefined : JSON.stringify(body),

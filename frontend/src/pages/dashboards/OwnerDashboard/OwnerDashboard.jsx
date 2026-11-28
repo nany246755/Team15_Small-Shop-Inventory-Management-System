@@ -12,7 +12,7 @@ import {
 } from "../shared/dashboardDemoData.js";
 import {
   DashboardBadge, DashboardBarChart, DashboardKpi,
-  DashboardLink, DashboardPanel, DashboardProductStatusNotice, PendingModule, moneyEGP
+  DashboardLink, DashboardPanel, DashboardProductStatusNotice, moneyEGP
 } from "../shared/DashboardUi.jsx";
 
 const filterClass = "rounded-xl border border-brand-border bg-white px-4 py-2.5 text-sm font-semibold text-brand-navy outline-none focus:border-brand-blue focus:ring-2 focus:ring-blue-100";
@@ -31,7 +31,7 @@ export default function OwnerDashboard() {
 
   return (
     <main className="space-y-6 text-brand-ink">
-      <DashboardProductStatusNotice status={products.status} error={products.error} owner />
+      {products.status !== "live" && <DashboardProductStatusNotice status={products.status} error={products.error} owner />}
       <DashboardHeader
         label="Owner dashboard"
         title="Your business, at a glance."
@@ -143,7 +143,7 @@ export default function OwnerDashboard() {
             <DashboardLink to="/products/catalogue">Product Catalogue</DashboardLink>
             <DashboardLink to="/products/details">Product Pricing</DashboardLink>
             <DashboardLink to="/products/repricing">Bulk Repricing</DashboardLink>
-            <PendingModule>Profit Analytics</PendingModule>
+            <DashboardLink to="/sales/reports">Profit Analytics</DashboardLink>
             <DashboardLink to="/owner/settings">Settings & User Management</DashboardLink>
           </div>
         </DashboardPanel>
