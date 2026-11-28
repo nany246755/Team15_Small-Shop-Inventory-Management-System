@@ -1,5 +1,5 @@
 import { AppError } from '../../../shared/errors/AppError.js';
-import { toCsv, toSummary } from '../models/report.js';
+import { DASHBOARD_PERIODS, toCsv, toSummary } from '../models/report.js';
 
 export function createReportService({ pool, reports, timezone, clock }) {
   async function findShops(shopId) {
@@ -42,5 +42,41 @@ export function createReportService({ pool, reports, timezone, clock }) {
     return toCsv(month, shops.find(({ id }) => id === shopId)?.name ?? 'All shops', rows);
   }
 
-  return { overview, products, trends, exportCsv };
+  // The Owner dashboard: real sales, profit, sale counts and low stock per shop, a chart and the latest activity.
+  async function dashboard({ period, shopId }) {
+    const shops = await findShops(shopId);
+    const { days, step, count } = DASHBOARD_PERIODS[period];
+    const { from, to } = await reports.findDayBounds(pool, { days, timezone, now: clock() });
+    const [sums, sales, lowStock, slices, activity] = await Promise.all([
+      reports.sumByShop(pool, { from, to, shopId: null }),
+      reports.countSalesByShop(pool, { from, to }),
+      reports.countLowStockByShop(pool),
+      reports.sumBySlice(pool, { from, to, shopId, timezone, step, count }),
+      reports.findActivity(pool, { shopId, limit: 6 }),
+    ]);
+    const sumOf = new Map(sums.map((row) => [row.shopId, row]));
+    const countOf = (rows) => new Map(rows.map((row) => [row.shopId, row.count]));
+    const salesOf = countOf(sales);
+    const lowOf = countOf(lowStock);
+
+    const byShop = shops.filter(({ id }) => !shopId || id === shopId).map(({ id, name }) => {
+      const { netSales, grossProfit } = toSummary(sumOf.get(id));
+      return { id, name, netSales, grossProfit, completedSales: salesOf.get(id) ?? 0, lowStock: lowOf.get(id) ?? 0 };
+    });
+    const { netSales, grossProfit, margin } = toSummary(sumOf.get(shopId ?? null));
+    return {
+      period, timezone, from, to,
+      shops: shops.map(({ id, name }) => ({ id, name })),
+      totals: {
+        netSales, grossProfit, margin,
+        completedSales: byShop.reduce((total, row) => total + row.completedSales, 0),
+        lowStock: byShop.reduce((total, row) => total + row.lowStock, 0),
+      },
+      byShop,
+      chart: slices,
+      activity,
+    };
+  }
+
+  return { overview, products, trends, exportCsv, dashboard };
 }
