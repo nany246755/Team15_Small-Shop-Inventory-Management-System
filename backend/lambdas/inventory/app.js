@@ -22,13 +22,11 @@ app.get("/health", (req, res) => {
   });
 });
 
-// Do not expose unauthenticated demo endpoints in production.
-// Cognito authentication will be added before deployment.
+// Require Cognito authentication for the production Inventory API.
+// attachSignedInUser cryptographically verifies the bearer token and reads Neon permissions.
 app.use("/api/inventory", (req, res, next) => {
-  if (process.env.NODE_ENV === "production") {
-    return res.status(503).json({
-      error: "Authentication integration required",
-    });
+  if (process.env.NODE_ENV === "production" && !req.get("authorization")) {
+    return res.status(401).json({ error: "Authentication required" });
   }
   next();
 });
