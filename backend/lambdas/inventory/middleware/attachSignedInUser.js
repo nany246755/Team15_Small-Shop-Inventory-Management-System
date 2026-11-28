@@ -8,9 +8,10 @@ import { pool } from "../config/database.js";
 // the actions that need a signed-in Owner (for example transfers) still refuse it.
 let authenticate;
 function getAuthenticate() {
-  const { COGNITO_USER_POOL_ID: userPoolId, COGNITO_CLIENT_ID: clientId, COGNITO_ENDPOINT: endpoint } = process.env;
+  const { COGNITO_USER_POOL_ID: userPoolId, COGNITO_CLIENT_ID: clientId,
+    COGNITO_ENDPOINT: endpoint, COGNITO_JWKS_ENDPOINT: jwksEndpoint } = process.env;
   if (!userPoolId || !clientId) return null;
-  authenticate ??= createAuthenticate({ pool, verifyToken: createTokenVerifier({ userPoolId, clientId, endpoint }) });
+  authenticate ??= createAuthenticate({ pool, verifyToken: createTokenVerifier({ userPoolId, clientId, endpoint, jwksEndpoint }) });
   return authenticate;
 }
 

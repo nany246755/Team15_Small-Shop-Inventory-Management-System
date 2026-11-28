@@ -8,10 +8,14 @@ import { SimpleJwksCache } from 'aws-jwt-verify/jwk';
 // - Floci (local): set COGNITO_ENDPOINT=http://localhost:4566. Floci signs its tokens with its own
 //   key and issuer (http://localhost:4566/<poolId>), so they are checked against Floci, not AWS.
 //   Never set COGNITO_ENDPOINT in production.
-export function createTokenVerifier({ userPoolId, clientId, endpoint }) {
+export function createTokenVerifier({ userPoolId, clientId, endpoint, jwksEndpoint }) {
   if (!userPoolId || !clientId) throw new Error('COGNITO_USER_POOL_ID or COGNITO_CLIENT_ID is missing.');
   const verifier = endpoint
-    ? flociVerifier({ issuer: `${endpoint.replace(/\/+$/, '')}/${userPoolId}`, clientId })
+    ? flociVerifier({
+      issuer: `${endpoint.replace(/\/+$/, '')}/${userPoolId}`,
+      jwksUri: `${(jwksEndpoint || endpoint).replace(/\/+$/, '')}/${userPoolId}/.well-known/jwks.json`,
+      clientId,
+    })
     : CognitoJwtVerifier.create({ userPoolId, clientId, tokenUse: 'access' });
   return (token) => verifier.verify(token);
 }
@@ -26,11 +30,11 @@ const httpFetcher = {
 };
 
 // The same rules AWS applies: Floci's signature, issuer and expiry, an access token, and our app client.
-function flociVerifier({ issuer, clientId }) {
+function flociVerifier({ issuer, clientId, jwksUri }) {
   return JwtRsaVerifier.create(
     {
       issuer,
-      jwksUri: `${issuer}/.well-known/jwks.json`,
+      jwksUri,
       audience: null, // Access tokens have no audience. The app client is checked below, as AWS does.
       customJwtCheck: ({ payload }) => {
         if (payload.token_use !== 'access') throw new Error('Not an access token.');
